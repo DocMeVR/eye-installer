@@ -89,7 +89,7 @@ namespace DocMe.EyeInstaller
             var hide = avatar.GetComponent<DocMeIslandHide>();
             if (eye == null && hide == null) return L.Text("reapply.nothing");
             if ((eye != null && eye.appliedAt == 0) || (hide != null && hide.appliedAt == 0))
-                return L.Text("reapply.old");
+                return DocMeHelp.Note("reapply.old", L.Text("reapply.old"));
 
             var eyeRecipe = eye != null ? eye.recipe : null;
             long eyeAt = eye != null ? eye.appliedAt : 0;
@@ -113,8 +113,9 @@ namespace DocMe.EyeInstaller
                     else lost++;
                 }
                 EyeInstallerCore.Install(avatar, eyes, EyeInstallerCore.FromRecipe(eyeRecipe));
-                sb.AppendLine(L.Text(avatar.GetComponent<DocMeEyeInstall>() != null ? "reapply.done" : "reapply.failed"));
-                if (lost > 0) sb.AppendLine(L.Count(lost, "reapply.dropped", lost));
+                bool installed = avatar.GetComponent<DocMeEyeInstall>() != null;
+                sb.AppendLine(installed ? L.Text("reapply.done") : DocMeHelp.Note("reapply.failed", L.Text("reapply.failed")));
+                if (lost > 0) sb.AppendLine(DocMeHelp.Note("reapply.dropped", L.Count(lost, "reapply.dropped", lost)));
             }
 
             void Hide()

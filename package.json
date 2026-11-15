@@ -20,6 +20,6 @@
   ],
   "vpmDependencies": {
     "com.vrchat.base": ">=3.5.0",
-    "com.docme.hide-islands": ">=1.2.0"
+    "com.docme.hide-islands": ">=1.3.0"
   }
 }
