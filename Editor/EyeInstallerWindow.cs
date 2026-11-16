@@ -1062,7 +1062,12 @@ namespace DocMe.EyeInstaller
                     if (d.HasSeed)
                         foreach (var s in d.seeds)
                             if (s.renderer == null || !s.renderer.transform.IsChildOf(avatar.transform))
-                                sb.AppendLine("  " + DocMeHelp.Note("report.clickElsewhere", L.Text("report.clickElsewhere", s.renderer ? s.renderer.transform.root.name : L.Text("report.deletedObject"))));
+                            {
+                                string other = s.renderer ? s.renderer.transform.root.name : L.Text("report.deletedObject");
+                                sb.AppendLine("  " + L.Text("report.clickElsewhere", other));
+                                DocMeHelp.Note("report.clickElsewhere", d.label == "L"
+                                    ? L.Text("notice.clickElsewhere.left", other) : L.Text("notice.clickElsewhere.right", other));
+                            }
                 }
 
             var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
@@ -1081,7 +1086,10 @@ namespace DocMe.EyeInstaller
                     ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
                 if (!h.renderer.gameObject.activeInHierarchy)
-                    sb.AppendLine("  " + DocMeHelp.Note("report.meshHidden", L.Text("report.meshHidden")));
+                {
+                    sb.AppendLine("  " + L.Text("report.meshHidden"));
+                    DocMeHelp.Note("report.meshHidden", L.Text("notice.meshHidden", h.renderer.name));
+                }
             }
             if (marker.createdEyes.Count > 0)
                 sb.AppendLine(L.Count(marker.createdEyes.Count, "report.placed", marker.createdEyes.Count));
