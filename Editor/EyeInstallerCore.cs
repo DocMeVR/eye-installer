@@ -152,7 +152,7 @@ namespace DocMe.EyeInstaller
                             if (idx >= 0) h.renderer.SetBlendShapeWeight(idx, 0f);
                         }
                         if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
-                        if (h.originalMaterials != null) h.renderer.sharedMaterials = h.originalMaterials;
+                        if (HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
                     }
                     if (h.modifiedMesh != null) Object.DestroyImmediate(h.modifiedMesh);
                 }
@@ -623,6 +623,10 @@ namespace DocMe.EyeInstaller
         }
 
 
+        /// <summary>A socket install stores no materials, and after a reload Unity gives that back as an empty array,
+        /// not null. Writing it would leave the renderer with no materials.</summary>
+        internal static bool HasMaterials(Material[] m) => m != null && m.Length > 0;
+
         public static void Revert(GameObject avatar)
         {
             if (avatar == null) return;
@@ -654,7 +658,7 @@ namespace DocMe.EyeInstaller
                     var restore = h.originalMesh != null ? h.originalMesh : SourceModel.Resolve(h.sourcePath, h.sourceMeshName, h.renderer.name);
                     if (restore != null) h.renderer.sharedMesh = restore;
                 }
-                if (h.renderer != null && h.originalMaterials != null)
+                if (h.renderer != null && HasMaterials(h.originalMaterials))
                     h.renderer.sharedMaterials = h.originalMaterials; // reshade mode appended a material
 
                 if (h.modifiedMesh != null && !DocMeReapply.IsMeshInUse(h.modifiedMesh, avatar))

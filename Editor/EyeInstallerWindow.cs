@@ -1078,7 +1078,7 @@ namespace DocMe.EyeInstaller
                 else if (visible)
                 {
                     if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
-                    if (h.originalMaterials != null) h.renderer.sharedMaterials = h.originalMaterials;
+                    if (EyeInstallerCore.HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
                 }
                 else
                 {
@@ -1087,7 +1087,7 @@ namespace DocMe.EyeInstaller
                     Mesh top = h.modifiedMesh;
                     if (hide != null) foreach (var e in hide.entries) if (e.renderer == h.renderer && e.modifiedMesh != null) top = e.modifiedMesh;
                     if (top != null) h.renderer.sharedMesh = top;
-                    if (h.modifiedMaterials != null) h.renderer.sharedMaterials = h.modifiedMaterials;
+                    if (EyeInstallerCore.HasMaterials(h.modifiedMaterials)) h.renderer.sharedMaterials = h.modifiedMaterials;
                     if (top != null && !string.IsNullOrEmpty(h.blendShapeName))
                     {
                         int idx = top.GetBlendShapeIndex(h.blendShapeName);
