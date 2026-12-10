@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/DocMeVR/eye-installer/compare/1.6.1...1.6.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **revert:** removing socket eyes no longer strips every material from the face ([7045857](https://github.com/DocMeVR/eye-installer/commit/70458574e2f4b5e6e25adf0f003353deef1a25e0))
+
 ## [1.6.1](https://github.com/DocMeVR/eye-installer/compare/1.6.0...1.6.1) (2026-11-15)
 
 
