@@ -3,21 +3,6 @@ msgstr ""
 "Language: en-US\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "cleanup.undone"
-msgstr "Undo took off a generated mesh, but its file is still in the project. Face copies can be hundreds of MB."
-
-msgid "cleanup.button"
-msgstr "Delete unused mesh files…"
-
-msgid "cleanup.button.tip"
-msgstr "Looks for mesh files from earlier installs that nothing uses any more, and asks before deleting them."
-
-msgid "cleanup.dismiss"
-msgstr "Not now"
-
-msgid "cleanup.dismiss.tip"
-msgstr "Hides this note. Tools > DocMe > Delete Unused Generated Meshes does the same cleanup later."
-
 msgid "window.title"
 msgstr "DocMe Eyes"
 
@@ -467,3 +452,18 @@ msgstr "⚠ {0} eye clicks no longer match the mesh and were dropped (auto detec
 
 msgid "reapply.dropped.one"
 msgstr "⚠ 1 eye click no longer matches the mesh and was dropped (auto detection is used where none are left)."
+
+msgid "apply.failed.noEyes"
+msgstr "Nothing changed. No eye bones were found, so check the eyes on page 2."
+
+msgid "apply.failed.noSurface"
+msgstr "Nothing changed. The avatar's own eye surface wasn't found. Click each eye on page 2, or pick Flat eye in the socket."
+
+msgid "apply.failed.noMaterial"
+msgstr "Nothing changed. Pick an eye material first."
+
+msgid "apply.failed.error"
+msgstr "Nothing changed. Installing stopped on an error, and the Console has the details."
+
+msgid "apply.originalsVisible"
+msgstr "Eyes installed, but the original eyes weren't found, so they still show. Click them on page 2 to hide them."

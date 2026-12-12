@@ -163,39 +163,19 @@ namespace DocMe.EyeInstaller
         void OnUndoRedo()
         {
             previews.Clear();
-            var now = AvatarMeshes();
-            foreach (var m in avatarMeshes)
-                if (m != null && !now.Contains(m) && SourceModel.IsGenerated(AssetDatabase.GetAssetPath(m))) leftBehind = true;
-            avatarMeshes = now;
             Repaint();
         }
 
-        // The generated meshes the avatar shows, to notice when an undo drops one and leaves its file behind.
-        bool leftBehind;
-        HashSet<Mesh> avatarMeshes = new HashSet<Mesh>();
+        // The outcome of the last Apply or Rebuild when it needs the creator's attention. Cleared on a page change.
+        string banner, bannerKey;
+        MessageType bannerType;
 
-        HashSet<Mesh> AvatarMeshes()
-        {
-            var set = new HashSet<Mesh>();
-            if (avatar == null) return set;
-            foreach (var r in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (r.sharedMesh != null) set.Add(r.sharedMesh);
-            foreach (var f in avatar.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh != null) set.Add(f.sharedMesh);
-            return set;
-        }
+        void Banner(string text, MessageType type, string key = null) { banner = text; bannerType = type; bannerKey = key; }
 
-        void DrawLeftBehind()
+        void DrawBanner()
         {
-            EditorGUILayout.HelpBox(L.Text("cleanup.undone"), MessageType.Info);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button(GC("cleanup.button"), GUILayout.Height(22)))
-                {
-                    leftBehind = false;
-                    GeneratedMeshes.OfferCleanup();
-                    GUIUtility.ExitGUI();
-                }
-                if (GUILayout.Button(GC("cleanup.dismiss"), GUILayout.Width(80), GUILayout.Height(22))) leftBehind = false;
-            }
+            if (string.IsNullOrEmpty(banner)) return;
+            DocMeHelp.Box(banner, bannerType, bannerKey);
             EditorGUILayout.Space(6);
         }
 
@@ -345,10 +325,9 @@ namespace DocMe.EyeInstaller
             EnsureStyles();
             DrawHeader();
 
-            if (Event.current.type == EventType.Layout) avatarMeshes = AvatarMeshes();
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.Space(6);
-            if (leftBehind) DrawLeftBehind();
+            DrawBanner();
             DrawNotices();
             switch (page)
             {
@@ -409,6 +388,7 @@ namespace DocMe.EyeInstaller
             if (p == Page.Look) MarkPreviewDirty();
             page = p;
             notices.Clear();
+            banner = null;
             scroll = Vector2.zero;
             GUIUtility.keyboardControl = 0;
         }
@@ -506,8 +486,8 @@ namespace DocMe.EyeInstaller
         {
             EndPreview();
             detected = null; seeds.Clear(); savedPicks.Clear(); previews.Clear(); pickMode = null; log = "";
-            leftBehind = false; avatarMeshes = AvatarMeshes();
             notices.Clear(); DocMeHelp.TakeNoted();
+            banner = null;
             hides.avatar = avatar; hides.Forget();
             SaveSettings();
             if (avatar == null) return;
@@ -784,8 +764,10 @@ namespace DocMe.EyeInstaller
                 if (GUILayout.Button(missing ? L.Text("done.rebuild") : L.Text("done.reapply"), GUILayout.Height(24)))
                 {
                     DocMeHelp.TakeNoted();
-                    log = DocMeReapply.ReapplyAll(avatar);
-                    TakeNotices();
+                    log = EyeReapplyHandler.Rebuild(avatar, out bool rebuilt);
+                    if (rebuilt) TakeNotices();
+                    else { DocMeHelp.TakeNoted(); notices.Clear(); }
+                    Banner(rebuilt ? null : log, MessageType.Error, "reapply.failed");
                     seeds.Clear(); previews.Clear(); showOriginal = false;
                     LoadFromInstall();
                     hides.Reload();
@@ -875,8 +857,8 @@ namespace DocMe.EyeInstaller
                 GUI.backgroundColor = new Color(0.92f, 0.55f, 0.55f);
                 if (GUILayout.Button(GC("done.remove"), GUILayout.Height(24)))
                 {
-                    HideIslandsCore.Revert(avatar);
-                    EyeInstallerCore.Revert(avatar);
+                    SafeEdit.Run("Remove DocMe Eyes", () => { HideIslandsCore.Revert(avatar); EyeInstallerCore.Revert(avatar); return true; }, out var error);
+                    if (error != null) Debug.LogException(error);
                     hides.Forget(); previews.Clear(); showOriginal = false; pickMode = null; savedPicks.Clear();
                     log = L.Text("done.removed");
                     GoTo(Page.Look);
@@ -935,31 +917,33 @@ namespace DocMe.EyeInstaller
             DocMeHelp.TakeNoted();
             if (pickMode != null) { pickMode = null; SceneView.RepaintAll(); }
 
-            // Hidden parts sit on top of the installed eye, so they come off first and go back on after.
-            var hideMarker = avatar.GetComponent<DocMeIslandHide>();
-            var keepHides = hideMarker != null ? new List<DocMePick>(hideMarker.picks) : null;
-            bool keepDelete = hideMarker != null ? hideMarker.deleteGeometry : hides.deleteGeometry;
-            bool keepSink = hideMarker != null ? hideMarker.sinkIntoHead : hides.sinkIntoHead;
-            HideIslandsCore.Revert(avatar);
-            if (HasInstall()) EyeInstallerCore.Revert(avatar);
-
-            detected = EyeAvatarDetector.Detect(avatar, out detectLog);
-            AddPicks(detected);
-            EyeInstallerCore.Install(avatar, detected, BuildOptions());
-            SaveSettings();
-            LoadFromInstall();
-            showOriginal = false;
-
-            log = DescribeInstall();
-            if (keepHides != null && keepHides.Count > 0)
+            var result = EyeInstallerCore.Apply(avatar, () =>
             {
-                log += "\n" + HideIslandsCore.Reapply(avatar, keepHides, keepDelete, keepSink);
-                hides.Reload();
-            }
+                detected = EyeAvatarDetector.Detect(avatar, out detectLog);
+                AddPicks(detected);
+                return detected;
+            }, BuildOptions(), out string hideReport);
+            SaveSettings();
+            showOriginal = false;
             previews.Clear();
+            hides.Reload();
             SceneView.RepaintAll();
-            if (HasInstall()) GoTo(Page.Done);
+
+            string message = EyeInstallerCore.Message(result);
+            if (!EyeInstallerCore.Succeeded(result))
+            {
+                DocMeHelp.TakeNoted();
+                notices.Clear();
+                log = message;
+                Banner(log, MessageType.Error);
+                return;
+            }
+            LoadFromInstall();
+            log = DescribeInstall();
+            if (!string.IsNullOrEmpty(hideReport)) log += "\n" + hideReport;
+            GoTo(Page.Done);
             TakeNotices();
+            if (message != null) Banner(message, MessageType.Warning);
         }
 
 

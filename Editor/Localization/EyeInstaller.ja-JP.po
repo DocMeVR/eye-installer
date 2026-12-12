@@ -4,26 +4,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "X-DocMe-Reviewed: no\n"
 
-#. en: Undo took off a generated mesh, but its file is still in the project. Face copies can be hundreds of MB.
-msgid "cleanup.undone"
-msgstr "元に戻したことで生成メッシュが外れましたが、ファイルはプロジェクトに残っています。顔のコピーは数百 MB になることもあります。"
-
-#. en: Delete unused mesh files…
-msgid "cleanup.button"
-msgstr "使われていないメッシュファイルを削除…"
-
-#. en: Looks for mesh files from earlier installs that nothing uses any more, and asks before deleting them.
-msgid "cleanup.button.tip"
-msgstr "以前のインストールで作られ、今は使われていないメッシュファイルを探します。削除の前に確認があります。"
-
-#. en: Not now
-msgid "cleanup.dismiss"
-msgstr "今はしない"
-
-#. en: Hides this note. Tools > DocMe > Delete Unused Generated Meshes does the same cleanup later.
-msgid "cleanup.dismiss.tip"
-msgstr "この表示を閉じます。あとで Tools > DocMe > Delete Unused Generated Meshes から同じ削除ができます。"
-
 #. en: DocMe Eyes
 msgid "window.title"
 msgstr "DocMe アイ"
@@ -623,3 +603,23 @@ msgstr "⚠ 目のクリック {0} 個がメッシュと合わなくなったた
 #. en: ⚠ 1 eye click no longer matches the mesh and was dropped (auto detection is used where none are left).
 msgid "reapply.dropped.one"
 msgstr "⚠ 目のクリック 1 個がメッシュと合わなくなったため外しました（残りが無い目は自動検出を使います）。"
+
+#. en: Nothing changed. No eye bones were found, so check the eyes on page 2.
+msgid "apply.failed.noEyes"
+msgstr "何も変更していません。目のボーンが見つからないので、2ページ目で目を確認してください。"
+
+#. en: Nothing changed. The avatar's own eye surface wasn't found. Click each eye on page 2, or pick Flat eye in the socket.
+msgid "apply.failed.noSurface"
+msgstr "何も変更していません。アバターの目の面が見つかりませんでした。2ページ目で両目をクリックするか、「まぶたの奥に平らな目」を選んでください。"
+
+#. en: Nothing changed. Pick an eye material first.
+msgid "apply.failed.noMaterial"
+msgstr "何も変更していません。先に目のマテリアルを選んでください。"
+
+#. en: Nothing changed. Installing stopped on an error, and the Console has the details.
+msgid "apply.failed.error"
+msgstr "何も変更していません。インストール中にエラーが起きました。詳しくはコンソールにあります。"
+
+#. en: Eyes installed, but the original eyes weren't found, so they still show. Click them on page 2 to hide them.
+msgid "apply.originalsVisible"
+msgstr "目を入れましたが、元の目が見つからなかったので、まだ見えています。2ページ目でクリックすると隠せます。"

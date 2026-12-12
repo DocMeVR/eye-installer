@@ -55,14 +55,72 @@ namespace DocMe.EyeInstaller
             public int evenEyeShapes = 0;
         }
 
-        public static void Install(GameObject avatar, List<EyeData> eyes, Options opt)
+        public enum InstallResult { Installed, InstalledOriginalsVisible, NoEyes, NoEyeSurface, NoMaterial, Error }
+
+        public static bool Succeeded(InstallResult r) => r == InstallResult.Installed || r == InstallResult.InstalledOriginalsVisible;
+
+        /// <summary>What to tell the creator about a result, or null when there is nothing to say.</summary>
+        public static string Message(InstallResult r)
         {
-            if (avatar == null || eyes == null) return;
-            InstallInternal(avatar, eyes, opt);
+            switch (r)
+            {
+                case InstallResult.InstalledOriginalsVisible: return L.Text("apply.originalsVisible");
+                case InstallResult.NoEyes: return L.Text("apply.failed.noEyes");
+                case InstallResult.NoEyeSurface: return L.Text("apply.failed.noSurface");
+                case InstallResult.NoMaterial: return L.Text("apply.failed.noMaterial");
+                case InstallResult.Error: return L.Text("apply.failed.error");
+                default: return null;
+            }
+        }
+
+        /// <summary>Installs eyes on an avatar that has none. When nothing usable comes out, the avatar is left as it was.</summary>
+        public static InstallResult Install(GameObject avatar, List<EyeData> eyes, Options opt)
+        {
+            if (avatar == null || eyes == null || opt == null) return InstallResult.NoEyes;
+            var result = InstallResult.Error;
+            SafeEdit.Run("Install DocMe Eyes", () => Succeeded(result = InstallNow(avatar, eyes, opt)), out var error);
+            if (error != null) { Debug.LogException(error); result = InstallResult.Error; }
+            return result;
+        }
+
+        /// <summary>Installs or replaces the eyes and puts the avatar's hidden parts back on top. When the new install
+        /// cannot be made, the avatar keeps its earlier eyes and hidden parts. <paramref name="detect"/> runs after the
+        /// old install came off, so it sees the avatar's own meshes.</summary>
+        public static InstallResult Apply(GameObject avatar, System.Func<List<EyeData>> detect, Options opt, out string hideReport)
+        {
+            hideReport = null;
+            if (avatar == null || detect == null || opt == null) return InstallResult.NoEyes;
+            if (opt.material == null) return InstallResult.NoMaterial;
+
+            var hide = avatar.GetComponent<DocMeIslandHide>();
+            var keepHides = hide != null ? new List<DocMePick>(hide.picks) : null;
+            bool keepDelete = hide != null && hide.deleteGeometry, keepSink = hide == null || hide.sinkIntoHead;
+
+            var result = InstallResult.Error;
+            string report = null;
+            SafeEdit.Run("Apply DocMe Eyes", () =>
+            {
+                HideIslandsCore.Revert(avatar);
+                Revert(avatar);
+                result = InstallNow(avatar, detect(), opt);
+                if (!Succeeded(result)) return false;
+                if (keepHides != null && keepHides.Count > 0) report = HideIslandsCore.Reapply(avatar, keepHides, keepDelete, keepSink);
+                return true;
+            }, out var error);
+            if (error != null) { Debug.LogException(error); result = InstallResult.Error; }
+            hideReport = report;
+            return result;
+        }
+
+        static InstallResult InstallNow(GameObject avatar, List<EyeData> eyes, Options opt)
+        {
+            if (opt.material == null) return InstallResult.NoMaterial;
+            if (eyes == null || !eyes.Exists(d => d.bone != null)) return InstallResult.NoEyes;
+            var result = InstallInternal(avatar, eyes, opt);
+            if (!Succeeded(result)) return result;
 
             // Record how to run this install again (after the model is reimported).
             var marker = avatar.GetComponent<DocMeEyeInstall>();
-            if (marker == null) return;
             marker.recipe = ToRecipe(avatar, eyes, opt);
             marker.appliedAt = System.DateTime.UtcNow.Ticks;
             var paths = new List<string>();
@@ -73,6 +131,7 @@ namespace DocMe.EyeInstaller
             }
             marker.sourceHash = SourceModel.Hash(paths);
             EditorUtility.SetDirty(marker);
+            return result;
         }
 
         static DocMeEyeRecipe ToRecipe(GameObject avatar, List<EyeData> eyes, Options o)
@@ -105,10 +164,9 @@ namespace DocMe.EyeInstaller
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
-        static void InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt)
+        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt)
         {
-            Undo.RegisterFullObjectHierarchyUndo(avatar, "Install DocMe Eyes");
-            SourceModel.EnsureGenDir();
+            SafeEdit.Record(avatar, "Install DocMe Eyes");
 
             var marker = avatar.GetComponent<DocMeEyeInstall>();
             if (marker == null) marker = Undo.AddComponent<DocMeEyeInstall>(avatar);
@@ -121,6 +179,11 @@ namespace DocMe.EyeInstaller
             Run(avatar, eyes, opt, new Sink { marker = marker });
             EditorUtility.SetDirty(avatar);
             AssetDatabase.SaveAssets();
+
+            if (opt.deformWithFace)
+                return marker.hiddenRenderers.Exists(h => h.reshaded) ? InstallResult.Installed : InstallResult.NoEyeSurface;
+            if (marker.createdEyes.Count == 0) return InstallResult.NoEyes;
+            return opt.hideOriginal && marker.hiddenRenderers.Count == 0 ? InstallResult.InstalledOriginalsVisible : InstallResult.Installed;
         }
 
         /// <summary>Same result as Install, but nothing is saved or recorded: meshes stay in memory and the
@@ -172,7 +235,7 @@ namespace DocMe.EyeInstaller
             public void Commit(Mesh work)
             {
                 if (IsPreview) { work.hideFlags = HideFlags.HideAndDontSave; return; }
-                AssetDatabase.CreateAsset(work, AssetDatabase.GenerateUniqueAssetPath(GenDir + "/" + work.name + ".asset"));
+                GeneratedMeshes.SaveNew(work);
             }
             public void Hidden(DocMeEyeInstall.HiddenRenderer h) { if (IsPreview) preview.hidden.Add(h); else marker.hiddenRenderers.Add(h); }
             public void Eye(GameObject go, string label, float depth)
@@ -293,8 +356,6 @@ namespace DocMe.EyeInstaller
             var depthSum = new Dictionary<EyeData, float>();
             var depthCnt = new Dictionary<EyeData, int>();
             var perRenderer = GatherSelections(avatar, eyes, opt, depthSum, depthCnt);
-            if (perRenderer.Count == 0)
-                Debug.LogWarning("[DocMe Eyes] Hide original eyes: no eye geometry found: the original eyes were NOT hidden.");
 
             var anim = avatar.GetComponentInChildren<Animator>();
             var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
@@ -313,11 +374,7 @@ namespace DocMe.EyeInstaller
             EyeAvatarDetector.UnifyEyeSize(eyes); // keep both eyes the same UV scale
             if (eyes.Count > 0) sink.EyeRadius(eyes[0].radiusWorld);
 
-            if (perRenderer.Count == 0)
-            {
-                Debug.LogWarning("[DocMe Eyes] Deform-with-face: no eye geometry found to re-shader.");
-                return;
-            }
+            if (perRenderer.Count == 0) return;
 
             var anim = avatar.GetComponentInChildren<Animator>();
             var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
@@ -425,7 +482,6 @@ namespace DocMe.EyeInstaller
         static void CreateEyeObject(EyeData d, Mesh mesh, Options opt, Sink sink, float depth)
         {
             var go = new GameObject($"DocMe_Eye_{d.label}");
-            if (!sink.IsPreview) Undo.RegisterCreatedObjectUndo(go, "Create DocMe Eye");
             go.transform.SetParent(d.bone, false); // child of the eye bone -> tracks the eye
 
             var mf = go.AddComponent<MeshFilter>();
@@ -438,6 +494,9 @@ namespace DocMe.EyeInstaller
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
 
             ApplyFit(go.transform, d, opt, depth);
+            // Registered once it is finished: Redo rebuilds the object as it was here, and before the parent was set
+            // it came back at the scene root without its mesh.
+            if (!sink.IsPreview) Undo.RegisterCreatedObjectUndo(go, "Create DocMe Eye");
             sink.Eye(go, d.label, depth);
         }
 
@@ -627,29 +686,22 @@ namespace DocMe.EyeInstaller
         /// not null. Writing it would leave the renderer with no materials.</summary>
         internal static bool HasMaterials(Material[] m) => m != null && m.Length > 0;
 
+        /// <summary>Takes the eyes off. The meshes they used stay on disk, so Undo can bring the install back; a later
+        /// editor session deletes the ones nothing uses.</summary>
         public static void Revert(GameObject avatar)
         {
-            if (avatar == null) return;
-            var marker = avatar.GetComponent<DocMeEyeInstall>();
-            if (marker == null) { Debug.LogWarning($"[DocMe Eyes] Nothing to revert on '{avatar.name}'."); return; }
+            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+            if (marker == null) return;
 
-            Undo.RegisterFullObjectHierarchyUndo(avatar, "Revert DocMe Eyes");
+            SafeEdit.Record(avatar, "Revert DocMe Eyes");
 
-            // Delete the generated placed meshes, but never the user's own mesh and never one another avatar
-            // (a duplicate) still uses.
-            var generatedMeshes = new HashSet<string>();
             foreach (var c in marker.createdEyes)
             {
                 if (c.go == null) continue;
                 var mf = c.go.GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh != null)
-                {
-                    string p = AssetDatabase.GetAssetPath(mf.sharedMesh);
-                    if (SourceModel.IsGenerated(p) && !DocMeReapply.IsMeshInUse(mf.sharedMesh, avatar)) generatedMeshes.Add(p);
-                }
+                if (mf != null) GeneratedMeshes.Retire(mf.sharedMesh);
                 Undo.DestroyObjectImmediate(c.go);
             }
-            foreach (var p in generatedMeshes) AssetDatabase.DeleteAsset(p);
 
             foreach (var h in marker.hiddenRenderers)
             {
@@ -661,17 +713,12 @@ namespace DocMe.EyeInstaller
                 if (h.renderer != null && HasMaterials(h.originalMaterials))
                     h.renderer.sharedMaterials = h.originalMaterials; // reshade mode appended a material
 
-                if (h.modifiedMesh != null && !DocMeReapply.IsMeshInUse(h.modifiedMesh, avatar))
-                {
-                    string p = AssetDatabase.GetAssetPath(h.modifiedMesh);
-                    if (!string.IsNullOrEmpty(p)) AssetDatabase.DeleteAsset(p);
-                }
+                GeneratedMeshes.Retire(h.modifiedMesh);
             }
 
             Undo.DestroyObjectImmediate(marker);
             EditorUtility.SetDirty(avatar);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[DocMe Eyes] Reverted '{avatar.name}'.");
         }
 
     }
