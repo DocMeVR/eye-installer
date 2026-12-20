@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/DocMeVR/eye-installer/compare/1.6.2...1.7.0) (2026-12-20)
+
+
+### Features
+
+* **look:** recognize a single installed eye and protect saved avatars ([5021f4a](https://github.com/DocMeVR/eye-installer/commit/5021f4af9fa0a1104c70560cde0e09f22100d315))
+* **look:** select the only installed DocMe eye material on first use ([53d2d25](https://github.com/DocMeVR/eye-installer/commit/53d2d25158aeeebcbc652cfd6b69f623c631a109))
+
+
+### Bug Fixes
+
+* keep the working eyes when Apply fails and make undo and redo reliable ([32293f8](https://github.com/DocMeVR/eye-installer/commit/32293f84eab30a256ab60b9e9b66b8ee20a4dea9))
+
 ## [1.6.2](https://github.com/DocMeVR/eye-installer/compare/1.6.1...1.6.2) (2026-12-10)
 
 
