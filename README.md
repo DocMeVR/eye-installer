@@ -49,9 +49,9 @@ The tool never changes your model file. It records what it did and rebuilds it w
 
 ### Everything is reversible
 
-**Remove the eyes** on the Done page restores the original mesh and deletes the generated files. Generated meshes live in `Assets/DocMe Generated/Meshes` (versions before 1.2 wrote them to `Assets/DocMe Generated/EyeInstaller`).
+**Remove the eyes** on the Done page restores the original mesh, and Ctrl+Z brings the eyes back. If **Apply changes** can't build the new eyes, the avatar keeps the eyes it had and the window says why.
 
-A face copy with many blendshapes can be hundreds of MB. Undoing an install with Ctrl+Z takes the eyes off but leaves that file behind, so the window then offers **Delete unused mesh files…**. **Tools > DocMe > Delete Unused Generated Meshes** does the same at any time: it only deletes files no scene, prefab or animation uses, and asks first.
+Generated meshes live in `Assets/DocMe Generated/Meshes` (versions before 1.2 wrote them to `Assets/DocMe Generated/EyeInstaller`). A face copy with many blendshapes can be hundreds of MB. Files that Remove, Apply changes or an undo leave unused stay until Unity next starts, so Undo keeps working. Then the ones no scene, prefab or animation in the project uses are deleted. **Tools > DocMe > Delete Unused Generated Meshes** frees that space right away and asks first. It skips the files from the current session.
 
 ## Language
 

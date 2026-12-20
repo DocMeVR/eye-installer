@@ -5,6 +5,8 @@ using DocMe.HideIslands;
 using UnityEditor;
 using UnityEngine;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DocMe.EyeInstaller.Tests")]
+
 namespace DocMe.EyeInstaller
 {
     /// <summary>Rebuilds an eye install, and the hidden parts on top of it, on the current source model, and
@@ -81,10 +83,13 @@ namespace DocMe.EyeInstaller
             return false;
         }
 
-        /// <summary>Eyes and hidden parts come off and go back on in the order they were applied.</summary>
-        public string Reapply(GameObject avatar)
+        public string Reapply(GameObject avatar) => Rebuild(avatar, out _);
+
+        /// <summary>Eyes and hidden parts come off and go back on in the order they were applied. When the eyes cannot
+        /// be rebuilt, the avatar keeps its earlier install and <paramref name="ok"/> is false.</summary>
+        internal static string Rebuild(GameObject avatar, out bool ok)
         {
-            var sb = new StringBuilder();
+            ok = false;
             var eye = avatar.GetComponent<DocMeEyeInstall>();
             var hide = avatar.GetComponent<DocMeIslandHide>();
             if (eye == null && hide == null) return L.Text("reapply.nothing");
@@ -97,12 +102,12 @@ namespace DocMe.EyeInstaller
             bool hideDelete = hide != null && hide.deleteGeometry, hideSink = hide == null || hide.sinkIntoHead;
             long hideAt = hide != null ? hide.appliedAt : 0;
 
-            HideIslandsCore.Revert(avatar);
-            EyeInstallerCore.Revert(avatar);
+            var sb = new StringBuilder();
+            var result = EyeInstallerCore.InstallResult.Installed;
 
-            void Eyes()
+            bool Eyes()
             {
-                if (eyeRecipe == null) return;
+                if (eyeRecipe == null) return true;
                 var eyes = EyeAvatarDetector.Detect(avatar, out _);
                 var cache = new SourceModel.BakeCache();
                 int lost = 0;
@@ -112,9 +117,11 @@ namespace DocMe.EyeInstaller
                     if (d != null && SourceModel.TryResolve(avatar, p, cache, out var seed)) d.seeds.Add(seed);
                     else lost++;
                 }
-                EyeInstallerCore.Install(avatar, eyes, EyeInstallerCore.FromRecipe(eyeRecipe));
-                sb.AppendLine(L.Text(avatar.GetComponent<DocMeEyeInstall>() != null ? "reapply.done" : "reapply.failed"));
+                result = EyeInstallerCore.Install(avatar, eyes, EyeInstallerCore.FromRecipe(eyeRecipe));
+                if (!EyeInstallerCore.Succeeded(result)) return false;
+                sb.AppendLine(L.Text("reapply.done"));
                 if (lost > 0) sb.AppendLine(L.Count(lost, "reapply.dropped", lost));
+                return true;
             }
 
             void Hide()
@@ -123,7 +130,23 @@ namespace DocMe.EyeInstaller
                 sb.AppendLine(HideIslandsCore.Reapply(avatar, hidePicks, hideDelete, hideSink));
             }
 
-            if (hideAt != 0 && hideAt < eyeAt) { Hide(); Eyes(); } else { Eyes(); Hide(); }
+            bool done = SafeEdit.Run("Rebuild DocMe Eyes", () =>
+            {
+                HideIslandsCore.Revert(avatar);
+                EyeInstallerCore.Revert(avatar);
+                if (hideAt != 0 && hideAt < eyeAt) { Hide(); return Eyes(); }
+                if (!Eyes()) return false;
+                Hide();
+                return true;
+            }, out var error);
+            if (error != null) { Debug.LogException(error); result = EyeInstallerCore.InstallResult.Error; }
+
+            if (!done)
+            {
+                string why = EyeInstallerCore.Message(result);
+                return L.Text("reapply.failed") + (why != null ? "\n" + why : "");
+            }
+            ok = true;
             return sb.ToString().TrimEnd();
         }
     }

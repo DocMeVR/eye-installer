@@ -145,39 +145,19 @@ namespace DocMe.EyeInstaller
         void OnUndoRedo()
         {
             previews.Clear();
-            var now = AvatarMeshes();
-            foreach (var m in avatarMeshes)
-                if (m != null && !now.Contains(m) && SourceModel.IsGenerated(AssetDatabase.GetAssetPath(m))) leftBehind = true;
-            avatarMeshes = now;
             Repaint();
         }
 
-        // The generated meshes the avatar shows, to notice when an undo drops one and leaves its file behind.
-        bool leftBehind;
-        HashSet<Mesh> avatarMeshes = new HashSet<Mesh>();
+        // The outcome of the last Apply or Rebuild when it needs the creator's attention. Cleared on a page change.
+        string banner;
+        MessageType bannerType;
 
-        HashSet<Mesh> AvatarMeshes()
-        {
-            var set = new HashSet<Mesh>();
-            if (avatar == null) return set;
-            foreach (var r in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (r.sharedMesh != null) set.Add(r.sharedMesh);
-            foreach (var f in avatar.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh != null) set.Add(f.sharedMesh);
-            return set;
-        }
+        void Banner(string text, MessageType type) { banner = text; bannerType = type; }
 
-        void DrawLeftBehind()
+        void DrawBanner()
         {
-            EditorGUILayout.HelpBox(L.Text("cleanup.undone"), MessageType.Info);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button(GC("cleanup.button"), GUILayout.Height(22)))
-                {
-                    leftBehind = false;
-                    GeneratedMeshes.OfferCleanup();
-                    GUIUtility.ExitGUI();
-                }
-                if (GUILayout.Button(GC("cleanup.dismiss"), GUILayout.Width(80), GUILayout.Height(22))) leftBehind = false;
-            }
+            if (string.IsNullOrEmpty(banner)) return;
+            EditorGUILayout.HelpBox(banner, bannerType);
             EditorGUILayout.Space(6);
         }
 
@@ -275,16 +255,27 @@ namespace DocMe.EyeInstaller
             return null;
         }
 
-        /// <summary>A DocMe eye material in the project, if one is installed; the field stays empty otherwise.</summary>
-        static Material FindDefaultMaterial()
+        // A saved choice wins. On first use, offer the single installed eye and leave
+        // the field empty when several products are available.
+        internal static Material FindDefaultMaterial()
         {
-            foreach (string guid in AssetDatabase.FindAssets("t:Material M_BasicAnimeEye"))
+            Material result = null;
+            foreach (var eye in new[] { "BasicAnimeEye", "CyberCatEye", "EtherCoreEye" })
             {
-                var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (m != null && m.shader != null && m.shader.name.StartsWith("DocMe/")) return m;
+                string name = "M_" + eye;
+                foreach (string guid in AssetDatabase.FindAssets("t:Material " + name))
+                {
+                    var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (m == null || m.shader == null || !IsStockEye(eye, m.name, m.shader.name)) continue;
+                    if (result != null) return null;
+                    result = m;
+                }
             }
-            return null;
+            return result;
         }
+
+        internal static bool IsStockEye(string eye, string materialName, string shaderName)
+            => materialName == "M_" + eye && shaderName == "DocMe/" + eye;
 
         static string AssetGuid(Object o)
         {
@@ -327,10 +318,9 @@ namespace DocMe.EyeInstaller
             EnsureStyles();
             DrawHeader();
 
-            if (Event.current.type == EventType.Layout) avatarMeshes = AvatarMeshes();
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.Space(6);
-            if (leftBehind) DrawLeftBehind();
+            DrawBanner();
             switch (page)
             {
                 case Page.Avatar: DrawAvatarPage(); break;
@@ -389,6 +379,7 @@ namespace DocMe.EyeInstaller
             if (page == Page.Look && p != Page.Look) EndPreview();
             if (p == Page.Look) MarkPreviewDirty();
             page = p;
+            banner = null;
             scroll = Vector2.zero;
             GUIUtility.keyboardControl = 0;
         }
@@ -486,7 +477,7 @@ namespace DocMe.EyeInstaller
         {
             EndPreview();
             detected = null; seeds.Clear(); savedPicks.Clear(); previews.Clear(); pickMode = null; log = "";
-            leftBehind = false; avatarMeshes = AvatarMeshes();
+            banner = null;
             hides.avatar = avatar; hides.Forget();
             SaveSettings();
             if (avatar == null) return;
@@ -762,7 +753,8 @@ namespace DocMe.EyeInstaller
                     EditorGUILayout.HelpBox(L.Text("done.modelChanged"), MessageType.Warning);
                 if (GUILayout.Button(missing ? L.Text("done.rebuild") : L.Text("done.reapply"), GUILayout.Height(24)))
                 {
-                    log = DocMeReapply.ReapplyAll(avatar);
+                    log = EyeReapplyHandler.Rebuild(avatar, out bool rebuilt);
+                    Banner(rebuilt ? null : log, MessageType.Error);
                     seeds.Clear(); previews.Clear(); showOriginal = false;
                     LoadFromInstall();
                     hides.Reload();
@@ -852,8 +844,8 @@ namespace DocMe.EyeInstaller
                 GUI.backgroundColor = new Color(0.92f, 0.55f, 0.55f);
                 if (GUILayout.Button(GC("done.remove"), GUILayout.Height(24)))
                 {
-                    HideIslandsCore.Revert(avatar);
-                    EyeInstallerCore.Revert(avatar);
+                    SafeEdit.Run("Remove DocMe Eyes", () => { HideIslandsCore.Revert(avatar); EyeInstallerCore.Revert(avatar); return true; }, out var error);
+                    if (error != null) Debug.LogException(error);
                     hides.Forget(); previews.Clear(); showOriginal = false; pickMode = null; savedPicks.Clear();
                     log = L.Text("done.removed");
                     GoTo(Page.Look);
@@ -910,30 +902,30 @@ namespace DocMe.EyeInstaller
             EndPreview();
             if (pickMode != null) { pickMode = null; SceneView.RepaintAll(); }
 
-            // Hidden parts sit on top of the installed eye, so they come off first and go back on after.
-            var hideMarker = avatar.GetComponent<DocMeIslandHide>();
-            var keepHides = hideMarker != null ? new List<DocMePick>(hideMarker.picks) : null;
-            bool keepDelete = hideMarker != null ? hideMarker.deleteGeometry : hides.deleteGeometry;
-            bool keepSink = hideMarker != null ? hideMarker.sinkIntoHead : hides.sinkIntoHead;
-            HideIslandsCore.Revert(avatar);
-            if (HasInstall()) EyeInstallerCore.Revert(avatar);
-
-            detected = EyeAvatarDetector.Detect(avatar, out detectLog);
-            AddPicks(detected);
-            EyeInstallerCore.Install(avatar, detected, BuildOptions());
-            SaveSettings();
-            LoadFromInstall();
-            showOriginal = false;
-
-            log = DescribeInstall();
-            if (keepHides != null && keepHides.Count > 0)
+            var result = EyeInstallerCore.Apply(avatar, () =>
             {
-                log += "\n" + HideIslandsCore.Reapply(avatar, keepHides, keepDelete, keepSink);
-                hides.Reload();
-            }
+                detected = EyeAvatarDetector.Detect(avatar, out detectLog);
+                AddPicks(detected);
+                return detected;
+            }, BuildOptions(), out string hideReport);
+            SaveSettings();
+            showOriginal = false;
             previews.Clear();
+            hides.Reload();
             SceneView.RepaintAll();
-            if (HasInstall()) GoTo(Page.Done);
+
+            string message = EyeInstallerCore.Message(result);
+            if (!EyeInstallerCore.Succeeded(result))
+            {
+                log = message;
+                Banner(log, MessageType.Error);
+                return;
+            }
+            LoadFromInstall();
+            log = DescribeInstall();
+            if (!string.IsNullOrEmpty(hideReport)) log += "\n" + hideReport;
+            GoTo(Page.Done);
+            if (message != null) Banner(message, MessageType.Warning);
         }
 
 
