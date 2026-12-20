@@ -255,16 +255,27 @@ namespace DocMe.EyeInstaller
             return null;
         }
 
-        /// <summary>A DocMe eye material in the project, if one is installed; the field stays empty otherwise.</summary>
-        static Material FindDefaultMaterial()
+        // A saved choice wins. On first use, offer the single installed eye and leave
+        // the field empty when several products are available.
+        internal static Material FindDefaultMaterial()
         {
-            foreach (string guid in AssetDatabase.FindAssets("t:Material M_BasicAnimeEye"))
+            Material result = null;
+            foreach (var eye in new[] { "BasicAnimeEye", "CyberCatEye", "EtherCoreEye" })
             {
-                var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (m != null && m.shader != null && m.shader.name.StartsWith("DocMe/")) return m;
+                string name = "M_" + eye;
+                foreach (string guid in AssetDatabase.FindAssets("t:Material " + name))
+                {
+                    var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (m == null || m.shader == null || !IsStockEye(eye, m.name, m.shader.name)) continue;
+                    if (result != null) return null;
+                    result = m;
+                }
             }
-            return null;
+            return result;
         }
+
+        internal static bool IsStockEye(string eye, string materialName, string shaderName)
+            => materialName == "M_" + eye && shaderName == "DocMe/" + eye;
 
         static string AssetGuid(Object o)
         {
