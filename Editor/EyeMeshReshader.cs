@@ -16,7 +16,7 @@ namespace DocMe.EyeInstaller
         /// UVs + tangents, optionally flattened (forward-facing) and scaled. The caller appends the
         /// procedural material to that submesh.</summary>
         public static Mesh Reshade(SkinnedMeshRenderer smr, List<(EyeData eye, List<int> verts)> selections,
-                                   EyeInstallerCore.Options opt, int evenShapes, out Material[] originalMaterials)
+                                   EyeInstallerCore.Options opt, int evenShapes, EyeBlink blink, out Material[] originalMaterials)
         {
             bool flatten = opt.flattenEye, dropBackFaces = opt.dropBackFaces;
             float widthFactor = opt.widthFactor, heightFactor = opt.heightFactor;
@@ -24,7 +24,7 @@ namespace DocMe.EyeInstaller
             originalMaterials = smr.sharedMaterials;
             var src = smr.sharedMesh;
             var work = Object.Instantiate(src);
-            work.name = src.name + "_DocMeEyes";
+            work.name = src.name + EyeInstallerCore.MeshSuffix;
 
             var verts = work.vertices;
             if (work.normals == null || work.normals.Length != verts.Length) work.RecalculateNormals();
@@ -160,10 +160,9 @@ namespace DocMe.EyeInstaller
             }
 
             work.vertices = verts;
-            if (evenShapes > 0) EvenOutBlendShapes(work, groups, evenShapes);
             if (normals.Length == verts.Length) work.normals = normals;
             work.SetUVs(0, uvs);
-            work.SetUVs(3, uv3);
+            if (blink == null) work.SetUVs(3, uv3);
 
             bool hasBakedNormals = bakedNormals != null && bakedNormals.Length == world.Length;
             bool FacesAway(int a, int b, int c)
@@ -204,6 +203,23 @@ namespace DocMe.EyeInstaller
 
             ComputeTangents(work, uvs, irisTris, irisSet);
 
+            if (blink != null)
+            {
+                var tangents = work.tangents;
+                normals = work.normals;
+                foreach (var (eye, vlist) in selections)
+                    foreach (int i in vlist) blink.AddVertex(eye, i, tangents[i]);
+                blink.Rest(normals);
+                work.normals = normals;
+                blink.Mark(work, uv3);
+            }
+            if (evenShapes > 0 || blink != null)
+                CopyShapes(src, work, (s, f, dv, dn, dt) =>
+                {
+                    if (evenShapes > 0) foreach (var g in groups) EvenOut(g, dv, dn, dt, evenShapes);
+                    blink?.Edit(s, f, dn, dt);
+                });
+
             work.RecalculateBounds();
             return work;
         }
@@ -218,8 +234,43 @@ namespace DocMe.EyeInstaller
             public Dictionary<int, Matrix4x4> skin = new Dictionary<int, Matrix4x4>();  // bind-local -> world
         }
 
+        /// <summary>Writes a UV channel with a set number of values per vertex.</summary>
+        internal static void SetUVs(Mesh mesh, int channel, List<Vector4> uv, int size)
+        {
+            if (size <= 2) mesh.SetUVs(channel, uv.ConvertAll(v => new Vector2(v.x, v.y)));
+            else if (size == 3) mesh.SetUVs(channel, uv.ConvertAll(v => new Vector3(v.x, v.y, v.z)));
+            else mesh.SetUVs(channel, uv);
+        }
+
+        /// <summary>Gives <paramref name="to"/> the blendshapes of <paramref name="from"/>, each frame changed by
+        /// <paramref name="edit"/> (shape, frame, moves, normals, tangents). Its first vertices are those of from, and it
+        /// may have more. One frame at a time, because a face can hold hundreds of shapes.</summary>
+        internal static void CopyShapes(Mesh from, Mesh to, System.Action<int, int, Vector3[], Vector3[], Vector3[]> edit)
+        {
+            int n = from.vertexCount, m = to.vertexCount;
+            Vector3[] dv = new Vector3[n], dn = new Vector3[n], dt = new Vector3[n];
+            Vector3[] v = dv, nrm = dn, tan = dt;
+            if (m != n) { v = new Vector3[m]; nrm = new Vector3[m]; tan = new Vector3[m]; }
+
+            to.ClearBlendShapes();
+            for (int s = 0; s < from.blendShapeCount; s++)
+                for (int f = 0; f < from.GetBlendShapeFrameCount(s); f++)
+                {
+                    from.GetBlendShapeFrameVertices(s, f, dv, dn, dt);
+                    if (m != n) { System.Array.Copy(dv, v, n); System.Array.Copy(dn, nrm, n); System.Array.Copy(dt, tan, n); }
+                    edit(s, f, v, nrm, tan);
+                    to.AddBlendShapeFrame(from.GetBlendShapeName(s), from.GetBlendShapeFrameWeight(s, f), v, Any(nrm) ? nrm : null, Any(tan) ? tan : null);
+                }
+        }
+
+        static bool Any(Vector3[] moves)
+        {
+            foreach (var m in moves) if (m != Vector3.zero) return true;
+            return false;
+        }
+
         /// <summary>
-        /// Rewrites every blendshape so it moves each eye as one rigid sheet: a translation plus a
+        /// Changes one shape frame so it moves each eye as one rigid sheet: a translation plus a
         /// horizontal and a vertical scale about the eye centre, fitted to what the shape did to the
         /// original verts. A shape that only pinched a corner would otherwise warp the flat iris,
         /// and the parallax reads that warp as the eye bending.
@@ -227,36 +278,6 @@ namespace DocMe.EyeInstaller
         ///   mode 2  scale = ratio of the widest extent (a partial pinch counts in full)
         ///   mode 3  no scale at all: the shape only moves the eye; the drawn eye never changes size
         /// </summary>
-        static void EvenOutBlendShapes(Mesh work, List<EyeGroup> groups, int mode)
-        {
-            int n = work.vertexCount, count = work.blendShapeCount;
-            if (count == 0 || groups.Count == 0) return;
-
-            var dv = new Vector3[n]; var dn = new Vector3[n]; var dt = new Vector3[n];
-            var shapes = new List<(string name, List<(float w, Vector3[] v, Vector3[] nrm, Vector3[] tan)> frames)>();
-
-            for (int s = 0; s < count; s++)
-            {
-                var frames = new List<(float, Vector3[], Vector3[], Vector3[])>();
-                for (int f = 0; f < work.GetBlendShapeFrameCount(s); f++)
-                {
-                    work.GetBlendShapeFrameVertices(s, f, dv, dn, dt);
-                    bool anyN = false, anyT = false;
-                    for (int i = 0; i < n && !(anyN && anyT); i++) { anyN |= dn[i] != Vector3.zero; anyT |= dt[i] != Vector3.zero; }
-
-                    foreach (var g in groups) EvenOut(g, dv, dn, dt, mode);
-
-                    frames.Add((work.GetBlendShapeFrameWeight(s, f), (Vector3[])dv.Clone(), anyN ? (Vector3[])dn.Clone() : null, anyT ? (Vector3[])dt.Clone() : null));
-                }
-                shapes.Add((work.GetBlendShapeName(s), frames));
-            }
-
-            work.ClearBlendShapes();
-            foreach (var (name, frames) in shapes)
-                foreach (var (w, v, nrm, tan) in frames)
-                    work.AddBlendShapeFrame(name, w, v, nrm, tan);
-        }
-
         static void EvenOut(EyeGroup g, Vector3[] dv, Vector3[] dn, Vector3[] dt, int mode)
         {
             bool useMax = mode == 2, rigid = mode == 3;

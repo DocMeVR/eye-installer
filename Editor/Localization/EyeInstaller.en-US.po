@@ -180,6 +180,15 @@ msgstr "Height"
 msgid "look.height.tip"
 msgstr "Height of the new eye. 1.0 = as tall as the avatar's eye."
 
+msgid "look.reactToBlink"
+msgstr "React when blinking"
+
+msgid "look.reactToBlink.tip"
+msgstr "The eye notices when the avatar shuts its eyes. The Cyborg eye closes its shutter then. Flat eyes become part of the face mesh for this."
+
+msgid "look.reactToBlink.none"
+msgstr "This avatar has no blink shape. Set Eyelids to Blendshapes in its VRC Avatar Descriptor."
+
 msgid "look.sameSize"
 msgstr "Same width and height"
 
@@ -328,7 +337,7 @@ msgid "done.fineTune"
 msgstr "Fine-tune"
 
 msgid "done.reusedNote"
-msgstr "Reused eyes are rebuilt when you press Apply."
+msgstr "These eyes are rebuilt when you press Apply."
 
 msgid "done.apply"
 msgstr "Apply"
@@ -377,6 +386,9 @@ msgstr "⚠ Nothing was installed."
 
 msgid "report.reshaded"
 msgstr "Changed '{0}': new eye {1} triangles, {2} removed."
+
+msgid "report.joined"
+msgstr "Changed '{0}': the new eyes are part of this mesh."
 
 msgid "report.hidden"
 msgstr "Changed '{0}': original eyes hidden ({1} triangles removed)."
@@ -455,6 +467,9 @@ msgstr "Nothing changed. Pick an eye material first."
 
 msgid "apply.failed.error"
 msgstr "Nothing changed. Installing stopped on an error, and the Console has the details."
+
+msgid "apply.noBlink"
+msgstr "Eyes installed, but they can't react to blinking. Check the Eyelids in the VRC Avatar Descriptor, or pick Flat eye in the socket."
 
 msgid "apply.originalsVisible"
 msgstr "Eyes installed, but the original eyes weren't found, so they still show. Click them on page 2 to hide them."

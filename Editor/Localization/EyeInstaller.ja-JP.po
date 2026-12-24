@@ -240,6 +240,18 @@ msgstr "高さ"
 msgid "look.height.tip"
 msgstr "新しい目の高さ。1.0 ならアバターの目と同じ高さ。"
 
+#. en: React when blinking
+msgid "look.reactToBlink"
+msgstr "まばたきに反応"
+
+#. en: The eye notices when the avatar shuts its eyes. The Cyborg eye closes its shutter then. Flat eyes become part of the face mesh for this.
+msgid "look.reactToBlink.tip"
+msgstr "アバターが目を閉じると新しい目も反応します。Cyborgの目ならシャッターが閉じます。平らな目はこのために顔のメッシュの一部になります。"
+
+#. en: This avatar has no blink shape. Set Eyelids to Blendshapes in its VRC Avatar Descriptor.
+msgid "look.reactToBlink.none"
+msgstr "このアバターにはまばたきのシェイプがありません。VRC Avatar DescriptorのEyelidsをBlendshapesにしてください。"
+
 #. en: Same width and height
 msgid "look.sameSize"
 msgstr "幅と高さを同じにする"
@@ -436,9 +448,9 @@ msgstr "元の目のハイライトや飾りが新しい目の上に残ること
 msgid "done.fineTune"
 msgstr "微調整"
 
-#. en: Reused eyes are rebuilt when you press Apply.
+#. en: These eyes are rebuilt when you press Apply.
 msgid "done.reusedNote"
-msgstr "再利用した目は「反映」を押すと作り直されます。"
+msgstr "この目は「反映」を押すと作り直されます。"
 
 #. en: Apply
 msgid "done.apply"
@@ -503,6 +515,10 @@ msgstr "⚠ 何もインストールされませんでした。"
 #. en: Changed '{0}': new eye {1} triangles, {2} removed.
 msgid "report.reshaded"
 msgstr "'{0}' を変更：新しい目 {1} ポリゴン、削除 {2} ポリゴン。"
+
+#. en: Changed '{0}': the new eyes are part of this mesh.
+msgid "report.joined"
+msgstr "「{0}」を変更：新しい目はこのメッシュの一部です。"
 
 #. en: Changed '{0}': original eyes hidden ({1} triangles removed).
 msgid "report.hidden"
@@ -607,6 +623,10 @@ msgstr "何も変更していません。先に目のマテリアルを選んで
 #. en: Nothing changed. Installing stopped on an error, and the Console has the details.
 msgid "apply.failed.error"
 msgstr "何も変更していません。インストール中にエラーが起きました。詳しくはコンソールにあります。"
+
+#. en: Eyes installed, but they can't react to blinking. Check the Eyelids in the VRC Avatar Descriptor, or pick Flat eye in the socket.
+msgid "apply.noBlink"
+msgstr "目を入れましたが、まばたきには反応できません。VRC Avatar DescriptorのEyelidsを確認するか、「まぶたの奥に平らな目」を選んでください。"
 
 #. en: Eyes installed, but the original eyes weren't found, so they still show. Click them on page 2 to hide them.
 msgid "apply.originalsVisible"

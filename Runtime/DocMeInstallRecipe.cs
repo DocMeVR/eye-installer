@@ -17,6 +17,7 @@ namespace DocMe.EyeInstaller
         public float rollRightOffset, angleOut, angleUp;
         public int rollMode;   // 0 = both eyes roll the same way (older installs), 1 = mirrored, 2 = independent
         public int evenEyeShapes;
+        public bool reactToBlink;
         public List<SkinnedMeshRenderer> eyeRenderers = new List<SkinnedMeshRenderer>();
         public List<DocMePick> picks = new List<DocMePick>();
     }

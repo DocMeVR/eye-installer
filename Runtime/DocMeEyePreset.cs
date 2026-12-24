@@ -14,6 +14,7 @@ namespace DocMe.EyeInstaller
         public bool inSocket = true;
         public bool deformWithFace = false;
         public bool flattenEye = true;
+        public bool reactToBlink = false;
 
         public bool lockAspect = true;
         public float widthFactor = 1.3f;

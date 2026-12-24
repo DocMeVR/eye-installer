@@ -28,6 +28,7 @@ namespace DocMe.EyeInstaller
         bool sinkIntoHead = true;
         bool dropBackFaces = true;
         int evenEyeShapes = 0;
+        bool reactToBlink = false;
         bool lockAspect = true;
         float widthFactor = 1.3f;
         float heightFactor = 1.3f;
@@ -191,6 +192,7 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetBool(PK + "sinkIntoHead", sinkIntoHead);
             EditorPrefs.SetBool(PK + "dropBackFaces", dropBackFaces);
             EditorPrefs.SetInt(PK + "evenEyeShapes", evenEyeShapes);
+            EditorPrefs.SetBool(PK + "reactToBlink", reactToBlink);
             EditorPrefs.SetBool(PK + "lockAspect", lockAspect);
             EditorPrefs.SetBool(PK + "preview", previewOn);
             EditorPrefs.SetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
@@ -219,6 +221,7 @@ namespace DocMe.EyeInstaller
             sinkIntoHead     = EditorPrefs.GetBool(PK + "sinkIntoHead", sinkIntoHead);
             dropBackFaces    = EditorPrefs.GetBool(PK + "dropBackFaces", dropBackFaces);
             evenEyeShapes    = EditorPrefs.GetInt(PK + "evenEyeShapes", evenEyeShapes);
+            reactToBlink     = EditorPrefs.GetBool(PK + "reactToBlink", reactToBlink);
             lockAspect       = EditorPrefs.GetBool(PK + "lockAspect", lockAspect);
             hides.deleteGeometry = EditorPrefs.GetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
             hides.sinkIntoHead   = EditorPrefs.GetBool("DocMe.IslandHide.sink", hides.sinkIntoHead);
@@ -512,7 +515,7 @@ namespace DocMe.EyeInstaller
             depthOffset = r.depthOffset; verticalOffset = r.verticalOffset; horizontalOffset = r.horizontalOffset;
             rollOffset = r.rollOffset; rollRightOffset = r.rollRightOffset; angleOut = r.angleOut; angleUp = r.angleUp;
             rollMode = r.rollMode == EyeInstallerCore.RollSame ? EyeInstallerCore.RollMirror : r.rollMode;
-            evenEyeShapes = r.evenEyeShapes;
+            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink;
             eyeRenderer = r.eyeRenderers != null && r.eyeRenderers.Count == 1 ? r.eyeRenderers[0] : null;
             SaveSettings();
         }
@@ -658,6 +661,7 @@ namespace DocMe.EyeInstaller
                     heightFactor = EditorGUILayout.Slider(GC("look.height"), heightFactor, 0.3f, 3f);
                 }
                 if (EditorGUI.EndChangeCheck()) { SaveSettings(); MarkPreviewDirty(); }
+                DrawBlinkChoice();
             }
 
             advancedLook = EditorGUILayout.Foldout(advancedLook, L.Text("advanced"), true);
@@ -721,6 +725,16 @@ namespace DocMe.EyeInstaller
                                         "look.roll.left", "look.roll.right", "look.customMesh", "look.shapes" })
                 widest = Mathf.Max(widest, EditorStyles.label.CalcSize(new GUIContent(L.Text(key))).x);
             return widest + 15f + 8f;
+        }
+
+        void DrawBlinkChoice()
+        {
+            if (!EyeBlink.Supports(material)) return;
+            EditorGUILayout.Space(4);
+            EditorGUI.BeginChangeCheck();
+            reactToBlink = EditorGUILayout.ToggleLeft(GC("look.reactToBlink"), reactToBlink);
+            if (EditorGUI.EndChangeCheck()) SaveSettings();
+            if (reactToBlink && !EyeBlink.TryFind(avatar, out _, out _)) GUILayout.Label(L.Text("look.reactToBlink.none"), _warn);
         }
 
         void DrawModeChoice(bool deform, string title, string body)
@@ -819,8 +833,9 @@ namespace DocMe.EyeInstaller
                 horizontalOffset = EditorGUILayout.Slider(GC("look.apart"), horizontalOffset, -0.02f, 0.02f);
                 bool changed = EditorGUI.EndChangeCheck();
                 if (changed) SaveSettings();
-                if (changed && !deformWithFace) UpdateFit();
-                if (deformWithFace)
+                bool rebuild = deformWithFace || EyesInFaceMesh();
+                if (changed && !rebuild) UpdateFit();
+                if (rebuild)
                 {
                     GUILayout.Label(L.Text("done.reusedNote"), _hint);
                     if (GUILayout.Button(GC("done.apply"), GUILayout.Height(24))) Install();
@@ -1005,6 +1020,7 @@ namespace DocMe.EyeInstaller
             flattenEye = flattenEye,
             dropBackFaces = dropBackFaces,
             evenEyeShapes = evenEyeShapes,
+            reactToBlink = reactToBlink && EyeBlink.Supports(material),
             widthFactor = widthFactor,
             heightFactor = heightFactor,
             depthOffset = depthOffset,
@@ -1019,6 +1035,7 @@ namespace DocMe.EyeInstaller
         };
 
         bool HasInstall() => avatar != null && avatar.GetComponent<DocMeEyeInstall>() != null;
+        bool EyesInFaceMesh() => HasInstall() && avatar.GetComponent<DocMeEyeInstall>().hiddenRenderers.Exists(h => h.joined);
 
         string DescribeInstall()
         {
@@ -1046,8 +1063,8 @@ namespace DocMe.EyeInstaller
                 int before = h.originalMesh ? h.originalMesh.triangles.Length / 3 : 0;
                 int after = h.modifiedMesh ? h.modifiedMesh.triangles.Length / 3 : 0;
                 int eyeTris = h.reshaded && h.modifiedMesh ? h.modifiedMesh.GetTriangles(h.modifiedMesh.subMeshCount - 1).Length / 3 : 0;
-                sb.AppendLine(h.reshaded
-                    ? L.Text("report.reshaded", where, eyeTris, before - after)
+                sb.AppendLine(h.joined ? L.Text("report.joined", where)
+                    : h.reshaded ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
                 if (!h.renderer.gameObject.activeInHierarchy)
                     sb.AppendLine("  " + L.Text("report.meshHidden"));
@@ -1070,19 +1087,15 @@ namespace DocMe.EyeInstaller
                     int idx = h.renderer.sharedMesh.GetBlendShapeIndex(h.blendShapeName);
                     if (idx >= 0) h.renderer.SetBlendShapeWeight(idx, visible ? 0f : 100f);
                 }
-                else if (visible)
-                {
-                    if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
-                    if (EyeInstallerCore.HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
-                }
+                else if (visible) EyeInstallerCore.Wear(h, false);
                 else
                 {
+                    EyeInstallerCore.Wear(h, true);
                     // Hidden parts were applied on top of the installed mesh; put that one back when it exists.
                     var hide = avatar.GetComponent<DocMeIslandHide>();
                     Mesh top = h.modifiedMesh;
                     if (hide != null) foreach (var e in hide.entries) if (e.renderer == h.renderer && e.modifiedMesh != null) top = e.modifiedMesh;
                     if (top != null) h.renderer.sharedMesh = top;
-                    if (EyeInstallerCore.HasMaterials(h.modifiedMaterials)) h.renderer.sharedMaterials = h.modifiedMaterials;
                     if (top != null && !string.IsNullOrEmpty(h.blendShapeName))
                     {
                         int idx = top.GetBlendShapeIndex(h.blendShapeName);
@@ -1139,7 +1152,7 @@ namespace DocMe.EyeInstaller
         {
             material = p.material; eyeMesh = p.eyeMesh;
             hideOriginal = p.hideOriginal; inSocket = p.inSocket;
-            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye;
+            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye; reactToBlink = p.reactToBlink;
             lockAspect = p.lockAspect;
             widthFactor = p.widthFactor; heightFactor = p.heightFactor;
             depthOffset = p.depthOffset; verticalOffset = p.verticalOffset;
@@ -1155,7 +1168,7 @@ namespace DocMe.EyeInstaller
         {
             p.material = material; p.eyeMesh = eyeMesh;
             p.hideOriginal = hideOriginal; p.inSocket = inSocket;
-            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye;
+            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye; p.reactToBlink = reactToBlink;
             p.lockAspect = lockAspect;
             p.widthFactor = widthFactor; p.heightFactor = heightFactor;
             p.depthOffset = depthOffset; p.verticalOffset = verticalOffset;
