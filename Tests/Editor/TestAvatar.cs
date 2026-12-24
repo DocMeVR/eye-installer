@@ -206,15 +206,17 @@ namespace DocMe.EyeInstaller.Tests
         public List<string> NewMaterialFiles() => MaterialFiles().Where(p => !materialsBefore.Contains(p)).ToList();
 
         /// <summary>A shader with the settings the installer looks for on an eye.</summary>
-        public Shader EyeShader() => WriteShader("TestEye", "_TE_EyeSize _TE_EyeWidth _TE_EyeEgg _TE_PupilX _TE_PupilY _TE_StencilRef _TE_StencilReadMask _TE_StencilWriteMask _TE_StencilComp _TE_StencilPass _TE_StencilFail _TE_StencilZFail");
+        public Shader EyeShader() => WriteShader("TestEye", "_TE_GazeBias _TE_EyeSize _TE_EyeWidth _TE_EyeEgg _TE_PupilX _TE_PupilY _TE_StencilRef _TE_StencilReadMask _TE_StencilWriteMask _TE_StencilComp _TE_StencilPass _TE_StencilFail _TE_StencilZFail");
+        /// <summary>One with a name the search for eyes in the project looks at.</summary>
+        public Shader ListedEyeShader() => WriteShader("TestListedEye", "_TE_GazeBias", "DocMe/Hidden Test/");
         public Shader StencilShader() => WriteShader("TestIris", "_StencilRef _StencilPass");
 
-        static Shader WriteShader(string name, string floats)
+        static Shader WriteShader(string name, string floats, string menu = "Hidden/DocMe/")
         {
             string path = Folder + "/" + name + ".shader";
             if (!File.Exists(path))
             {
-                File.WriteAllText(path, "Shader \"Hidden/DocMe/" + name + "\" { Properties { _Color (\"Color\", Color) = (1,1,1,1)\n"
+                File.WriteAllText(path, "Shader \"" + menu + name + "\" { Properties { _Color (\"Color\", Color) = (1,1,1,1)\n"
                     + string.Join("\n", floats.Split(' ').Select(f => f + " (\"" + f + "\", Float) = " + (f.EndsWith("StencilComp") ? "8" : "0")))
                     + "\n} SubShader { Pass { Color [_Color] } } }");
                 AssetDatabase.ImportAsset(path);

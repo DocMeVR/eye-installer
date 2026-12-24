@@ -200,6 +200,22 @@ msgstr "DocMe の目マテリアル。後からレンダラーで差し替えで
 msgid "look.material.missing"
 msgstr "目のマテリアルを選んでください。"
 
+#. en: Eyes in this project
+msgid "look.eyes"
+msgstr "プロジェクト内の目"
+
+#. en: Every DocMe eye material in the project, your own copies too. Click one to use it.
+msgid "look.eyes.tip"
+msgstr "プロジェクトにある DocMe の目のマテリアル一覧（自分で複製したものも含む）。クリックで選べます。"
+
+#. en: No DocMe eyes here yet. Any other material works too, just drop it in the field above.
+msgid "look.eyes.none"
+msgstr "DocMe の目はまだありません。他のマテリアルも、上の欄に入れれば使えます。"
+
+#. en: Looking for eyes…
+msgid "look.eyes.looking"
+msgstr "目を検索中…"
+
 #. en: How to build the eye
 msgid "look.build"
 msgstr "目の作り方"

@@ -8,9 +8,10 @@ namespace DocMe.EyeInstaller
     public static class EyeMaterial
     {
         /// <summary>The first property with this ending, or null.</summary>
-        public static string Property(Material material, string ending)
+        public static string Property(Material material, string ending) => Property(material != null ? material.shader : null, ending);
+
+        internal static string Property(Shader shader, string ending)
         {
-            var shader = material != null ? material.shader : null;
             if (shader == null) return null;
             for (int i = 0; i < shader.GetPropertyCount(); i++)
             {

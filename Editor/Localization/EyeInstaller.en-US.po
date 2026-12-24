@@ -150,6 +150,18 @@ msgstr "One of the DocMe eye materials. You can swap it later on the renderer."
 msgid "look.material.missing"
 msgstr "Pick an eye material to continue."
 
+msgid "look.eyes"
+msgstr "Eyes in this project"
+
+msgid "look.eyes.tip"
+msgstr "Every DocMe eye material in the project, your own copies too. Click one to use it."
+
+msgid "look.eyes.none"
+msgstr "No DocMe eyes here yet. Any other material works too, just drop it in the field above."
+
+msgid "look.eyes.looking"
+msgstr "Looking for eyes…"
+
 msgid "look.build"
 msgstr "How to build the eye"
 

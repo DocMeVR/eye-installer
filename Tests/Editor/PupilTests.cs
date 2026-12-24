@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -33,6 +34,68 @@ namespace DocMe.EyeInstaller.Tests
             var marks = new List<Vector4>();
             mesh.GetUVs(3, marks);
             return marks;
+        }
+
+        [Test]
+        public void AnEyeShaderIsKnownByItsSettings()
+        {
+            Avatar();
+            Assert.IsTrue(EyeFinder.IsEye(a.eye.shader));
+            Assert.IsFalse(EyeFinder.IsEye(a.StencilShader()));
+            Assert.IsFalse(EyeFinder.IsEye(null));
+        }
+
+        [Test]
+        public void TheSearchFindsEyesAndTheirVariantsButNoOtherMaterial()
+        {
+            Avatar();
+            var shader = a.ListedEyeShader();
+            Material New(string name, Material like)
+            {
+                var m = new Material(like) { name = name };
+                if (like.shader == shader) m.parent = like; else m.shader = shader;
+                AssetDatabase.CreateAsset(m, TestAvatar.Folder + "/" + name + ".mat");
+                return m;
+            }
+            var second = New("Eye 10", a.face);
+            var first = New("Eye 9", second);
+
+            var finder = new EyeFinder(TestAvatar.Folder);
+            CollectionAssert.AreEqual(new[] { first, second }, Search(finder));
+            finder.Look();
+            Assert.IsFalse(finder.Looking, "nothing changed");
+
+            a.face.shader = shader;
+            AssetDatabase.SaveAssetIfDirty(a.face);
+            finder.Forget();
+            finder.Look();
+            CollectionAssert.AreEqual(new[] { first, second }, finder.Found, "the last list stays until the search is through");
+            CollectionAssert.AreEqual(new[] { first, second, a.face }, Search(finder));
+        }
+
+        static IReadOnlyList<Material> Search(EyeFinder finder)
+        {
+            finder.Look();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (finder.Looking && watch.ElapsedMilliseconds < 20000) finder.Update();
+            Assert.IsFalse(finder.Looking);
+            return finder.Found;
+        }
+
+        [TestCase("%YAML 1.1\nMaterial:\n  m_Name: A\n  m_Shader: {fileID: 4800000, guid: 0123456789abcdef0123456789abcdef, type: 3}\n", "0123456789abcdef0123456789abcdef")]
+        [TestCase("%YAML 1.1\r\nMaterial:\r\n  m_Shader: {fileID: 4800000, guid: 0123456789abcdef0123456789abcdef,\r\n    type: 3}\r\n", "0123456789abcdef0123456789abcdef")]
+        [TestCase("%YAML 1.1\nMaterial:\n  m_Shader: {fileID: 0}\n  m_Other: {fileID: 1, guid: 0123456789abcdef0123456789abcdef, type: 3}\n", "")]
+        [TestCase("%YAML 1.1\nMaterial:\n  m_Name: A\n", "")]
+        [TestCase("\0\0\0\u0001 m_Shader", null)]
+        public void AMaterialFileNamesItsShader(string text, string expected)
+        {
+            Avatar();
+            string file = TestAvatar.Folder + "/head.txt";
+            System.IO.File.WriteAllText(file, text);
+            Assert.AreEqual(expected, EyeFinder.ShaderIn(file));
+            if (expected != "0123456789abcdef0123456789abcdef") return;
+            System.IO.File.WriteAllText(file, text.Replace("Material:", "Material:\n  m_Name: " + new string('x', 4000)));
+            Assert.AreEqual(expected, EyeFinder.ShaderIn(file), "a long start");
         }
 
         [Test]

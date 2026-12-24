@@ -43,6 +43,8 @@ namespace DocMe.EyeInstaller
         float angleOut = 0f;
         float angleUp = 0f;
         Vector2 pupil;
+        readonly EyeFinder eyesInProject = new EyeFinder();
+        bool showEyes;
 
         readonly HidePickSession hides = new HidePickSession();
         bool advancedEyes, advancedLook, advancedDone, showDetails, showPresets;
@@ -86,12 +88,14 @@ namespace DocMe.EyeInstaller
             SceneView.duringSceneGui += OnSceneGUI;
             Undo.undoRedoPerformed += OnUndoRedo;
             EditorApplication.update += OnUpdate;
+            EditorApplication.projectChanged += OnProjectChanged;
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
             AssemblyReloadEvents.beforeAssemblyReload += EndPreview;
             EditorApplication.playModeStateChanged += OnPlayMode;
             if (avatar != null) OnAvatarSet();
         }
 
+        void OnProjectChanged() => eyesInProject.Forget();
         void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path) => EndTemporaryViews();
         void OnPlayMode(PlayModeStateChange change) { if (change == PlayModeStateChange.ExitingEditMode) EndTemporaryViews(); }
 
@@ -102,6 +106,8 @@ namespace DocMe.EyeInstaller
             SceneView.duringSceneGui -= OnSceneGUI;
             Undo.undoRedoPerformed -= OnUndoRedo;
             EditorApplication.update -= OnUpdate;
+            EditorApplication.projectChanged -= OnProjectChanged;
+            eyesInProject.Stop();
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving -= OnSceneSaving;
             AssemblyReloadEvents.beforeAssemblyReload -= EndPreview;
             EditorApplication.playModeStateChanged -= OnPlayMode;
@@ -733,6 +739,7 @@ namespace DocMe.EyeInstaller
                     material, typeof(Material), false);
                 MarkField("target");
                 if (material == null) DocMeHelp.Line(L.Text("look.material.missing"), _warn, "look.material.missing");
+                DrawEyesInProject();
 
                 EditorGUILayout.Space(6);
                 GUILayout.Label(L.Text("look.build"), EditorStyles.boldLabel);
@@ -812,6 +819,32 @@ namespace DocMe.EyeInstaller
                                         "look.roll.left", "look.roll.right", "look.customMesh", "look.shapes" })
                 widest = Mathf.Max(widest, EditorStyles.label.CalcSize(new GUIContent(L.Text(key))).x);
             return widest + 15f + 8f;
+        }
+
+        void DrawEyesInProject()
+        {
+            bool open = material == null || showEyes, changed = GUI.changed;
+            bool now = EditorGUILayout.Foldout(open, GC("look.eyes"), true);
+            GUI.changed = changed;   // opening the list is no change of the look
+            if (material != null) showEyes = now;
+            if (!open) return;
+            if (Event.current.type == EventType.Layout) eyesInProject.Look();
+            if (eyesInProject.Looking) GUILayout.Label(L.Text("look.eyes.looking"), _hint);
+            else if (eyesInProject.Found.Count == 0) GUILayout.Label(L.Text("look.eyes.none"), _hint);
+            foreach (var eye in eyesInProject.Found)
+            {
+                if (eye == null) continue;
+                var row = EditorGUI.IndentedRect(EditorGUILayout.GetControlRect(false, 36f));
+                GUI.backgroundColor = eye == material ? new Color(0.72f, 0.9f, 0.72f) : Color.white;
+                string path = AssetDatabase.GetAssetPath(eye);
+                if (GUI.Button(row, new GUIContent("", path))) { material = eye; GUI.changed = true; }
+                GUI.backgroundColor = Color.white;
+                var picture = eye.HasProperty("_MainTex") ? eye.GetTexture("_MainTex") : null;
+                if (picture != null) GUI.DrawTexture(new Rect(row.x + 4f, row.y + 2f, 32f, 32f), picture, ScaleMode.ScaleToFit, true);
+                var text = new Rect(row.x + 42f, row.y + 2f, row.width - 46f, 16f);
+                GUI.Label(text, eye.name);
+                GUI.Label(new Rect(text.x, text.y + 15f, text.width, 16f), System.IO.Path.GetDirectoryName(path).Replace('\\', '/'), EditorStyles.miniLabel);
+            }
         }
 
         void DrawMatchChoice()
@@ -1082,6 +1115,7 @@ namespace DocMe.EyeInstaller
         // Rebuilds a little after the last change, so a slider drag does not rebuild on every frame.
         void OnUpdate()
         {
+            if (eyesInProject.Update()) Repaint();
             if (!previewDirty || page != Page.Look) return;
             if (EditorApplication.timeSinceStartup - previewStamp < 0.2) return;
             previewDirty = false;
