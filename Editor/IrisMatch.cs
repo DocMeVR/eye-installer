@@ -109,7 +109,7 @@ namespace DocMe.EyeInstaller
                 var mesh = smr.sharedMesh;
                 if (mesh == null || !mesh.isReadable) return null;
                 var result = new BakedPieces { smr = smr, world = MeshBake.BakeWorldVertices(smr, out var baked) };
-                result.normals = baked.normals;
+                result.normals = System.Array.ConvertAll(baked.normals, EyeFaceMesh.Unit);   // they carry the avatar's scale
                 Object.DestroyImmediate(baked);
 
                 var near = new HashSet<int>();
@@ -117,7 +117,9 @@ namespace DocMe.EyeInstaller
                     if (eyes.Any(d => IsNear(result.world[i] - at(d), d, apart))) near.Add(i);
                 if (near.Count == 0) return null;
 
-                MeshIslands.ConnectedComponents(mesh, result.world, out int[] piece, out var sizes);
+                // Points closer than 0.1 mm count as one, which on a tiny avatar would join the ball with the lids.
+                float zoom = Mathf.Max(1f, 0.06f / apart);
+                MeshIslands.ConnectedComponents(mesh, zoom > 1f ? System.Array.ConvertAll(result.world, p => p * zoom) : result.world, out int[] piece, out var sizes);
                 foreach (int i in near)
                     if (sizes[piece[i]] >= 3 && sizes[piece[i]] <= MaxVertices && !result.vertices.ContainsKey(piece[i]))
                     {

@@ -41,7 +41,7 @@ namespace DocMe.EyeInstaller
             var gaze = Enumerable.Repeat(Vector4.zero, n).ToList();
             var uv = new List<Vector4>();
             var tris = new List<int>();
-            var boneOf = new List<int>();
+            var added = new List<BoneWeight1[]>();
 
             foreach (var p in eyes)
             {
@@ -56,6 +56,7 @@ namespace DocMe.EyeInstaller
                 var turn = p.toWorld.inverse.transpose;
 
                 int start = verts.Count, count = p.mesh.vertexCount;
+                var whole = new[] { new BoneWeight1 { boneIndex = b, weight = 1f } };
                 Vector3[] v = p.mesh.vertices, nrm = p.mesh.normals;
                 Vector4[] tan = p.mesh.tangents;
                 Vector2[] uv0 = p.mesh.uv;
@@ -73,7 +74,7 @@ namespace DocMe.EyeInstaller
                     uv.Add(uv0.Length == count ? uv0[i] : Vector2.zero);
                     Vector4 g = bias.Count == count ? bias[i] : Vector4.zero;
                     gaze.Add(new Vector4(g.x, g.y, 0f, sides ? g.w : 0f));
-                    boneOf.Add(b);
+                    added.Add(whole);
                     blink.AddVertex(p.eye, start + i, tangent);
                 }
                 foreach (int i in p.mesh.GetTriangles(0)) tris.Add(start + i);   // an eye object draws its first submesh only
@@ -89,7 +90,7 @@ namespace DocMe.EyeInstaller
             work.SetNormals(rested);
             work.SetTangents(tangents);
             CopyChannels(src, work, uv);
-            CopyWeights(src, work, boneOf);
+            CopyWeights(src, work, added);
             CopySubmeshes(src, work, face.sharedMaterials.Length, tris);
             blink.Mark(work, gaze);
             work.bounds = src.bounds;
@@ -100,9 +101,9 @@ namespace DocMe.EyeInstaller
         }
 
         // By hand: Vector3.normalized gives zero for the short vectors of a small avatar.
-        static Vector3 Unit(Vector3 v) => v / Mathf.Max(v.magnitude, 1e-30f);
+        internal static Vector3 Unit(Vector3 v) => v / Mathf.Max(v.magnitude, 1e-30f);
 
-        static void CopyChannels(Mesh src, Mesh work, List<Vector4> eyeUv)
+        internal static void CopyChannels(Mesh src, Mesh work, List<Vector4> eyeUv)
         {
             int n = src.vertexCount;
             for (int channel = 0; channel < 8; channel++)
@@ -123,20 +124,21 @@ namespace DocMe.EyeInstaller
             work.SetColors(colors);
         }
 
-        static void CopyWeights(Mesh src, Mesh work, List<int> boneOf)
+        internal static void CopyWeights(Mesh src, Mesh work, List<BoneWeight1[]> added)
         {
             var perVertex = src.GetBonesPerVertex();
             var weights = src.GetAllBoneWeights();
-            using (var counts = new NativeArray<byte>(perVertex.Length + boneOf.Count, Allocator.Temp))
-            using (var all = new NativeArray<BoneWeight1>(weights.Length + boneOf.Count, Allocator.Temp))
+            using (var counts = new NativeArray<byte>(perVertex.Length + added.Count, Allocator.Temp))
+            using (var all = new NativeArray<BoneWeight1>(weights.Length + added.Sum(own => own.Length), Allocator.Temp))
             {
                 NativeArray<byte>.Copy(perVertex, counts, perVertex.Length);
                 NativeArray<BoneWeight1>.Copy(weights, all, weights.Length);
                 var c = counts; var w = all;
-                for (int i = 0; i < boneOf.Count; i++)
+                int at = weights.Length;
+                for (int i = 0; i < added.Count; i++)
                 {
-                    c[perVertex.Length + i] = 1;
-                    w[weights.Length + i] = new BoneWeight1 { boneIndex = boneOf[i], weight = 1f };
+                    c[perVertex.Length + i] = (byte)added[i].Length;
+                    foreach (var own in added[i]) w[at++] = own;
                 }
                 work.SetBoneWeights(counts, all);
             }
@@ -144,7 +146,7 @@ namespace DocMe.EyeInstaller
 
         // The eyes need a submesh and a material slot at the same place. A slot past the last submesh draws that submesh
         // once more, so it gets a copy of it; a submesh without a slot was never drawn, so it stays empty.
-        static void CopySubmeshes(Mesh src, Mesh work, int slots, List<int> eyeTris)
+        internal static void CopySubmeshes(Mesh src, Mesh work, int slots, List<int> eyeTris)
         {
             int subs = src.subMeshCount, eye = Mathf.Max(subs, slots);
             work.subMeshCount = eye + 1;

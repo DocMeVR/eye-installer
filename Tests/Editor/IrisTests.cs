@@ -228,6 +228,18 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(now.All(p => p.z < Depth - 0.01f), "the old irises are folded into the head");
         }
 
+        [TestCase(0.05f)]
+        [TestCase(0.25f)]
+        [TestCase(5f)]
+        public void AScaledAvatarHasAnIrisToo(float scale)
+        {
+            a.root.transform.localScale = Vector3.one * scale;
+            Assert.AreEqual(Result.Installed, Install());
+            Assert.IsTrue(a.Marker.matched);
+            Assert.AreEqual(4f * Half, Eye("L").lossyScale.y / scale, 0.0006f);
+            Assert.AreEqual(Width, Eye("L").GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_TE_EyeWidth"), 0.015f);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void TheEyeGoesFromTheIrissShapeToACircleInsideIt(bool deform)
