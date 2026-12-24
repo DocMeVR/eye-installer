@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.11.0](https://github.com/DocMeVR/eye-installer/compare/1.10.0...1.11.0) (2026-12-24)
+
+
+### Features
+
+* **look:** build an eye socket for avatars with painted eyeballs (experimental) ([a434be4](https://github.com/DocMeVR/eye-installer/commit/a434be440511607a69addb7766c36d68d8e9e19c))
+
+
+### Bug Fixes
+
+* **install:** save only the files of the install ([9a1ccfb](https://github.com/DocMeVR/eye-installer/commit/9a1ccfb6c67fd84b0e29fffbbc570238da885d09))
+* **look:** match the iris on scaled down avatars ([6f719c9](https://github.com/DocMeVR/eye-installer/commit/6f719c9d340ff88bbf2488df473c2f8e5027fef1))
+* **preview:** keep the face of avatars saved or duplicated while the preview is on ([58584b3](https://github.com/DocMeVR/eye-installer/commit/58584b362340c8a9897b28da89b50e241e79bfd9))
+* **remove:** leave no hidden blendshape value behind ([41b7128](https://github.com/DocMeVR/eye-installer/commit/41b7128674e8624d20fa3bd02daea0aea61868c5))
+
 ## [1.10.0](https://github.com/DocMeVR/eye-installer/compare/1.9.1...1.10.0) (2026-12-24)
 
 
