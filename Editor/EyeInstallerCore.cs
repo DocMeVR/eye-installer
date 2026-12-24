@@ -341,7 +341,8 @@ namespace DocMe.EyeInstaller
         {
             var preview = new EyePreview();
             if (avatar == null || eyes == null) return preview;
-            Run(avatar, eyes, opt, new Sink { preview = preview });
+            try { Run(avatar, eyes, opt, new Sink { preview = preview }); }
+            catch { preview.Restore(); throw; }
             return preview;
         }
 
@@ -389,14 +390,10 @@ namespace DocMe.EyeInstaller
 
             public void Restore()
             {
+                TakeOffCopies();
                 foreach (var h in hidden)
                 {
-                    if (h.renderer != null)
-                    {
-                        SetShape(h.renderer, h.blendShapeName, 0f);
-                        if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
-                        if (HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
-                    }
+                    if (h.renderer != null) TakeOff(h.renderer, h);
                     if (h.modifiedMesh != null) Object.DestroyImmediate(h.modifiedMesh);
                 }
                 foreach (var go in eyes.Concat(socketObjects)) if (go != null) Object.DestroyImmediate(go);
@@ -404,6 +401,29 @@ namespace DocMe.EyeInstaller
                 if (variant != null) Object.DestroyImmediate(variant);
                 hidden.Clear(); eyes.Clear(); meshes.Clear(); sockets.Clear(); socketObjects.Clear();
             }
+
+            static void TakeOff(SkinnedMeshRenderer r, DocMeEyeInstall.HiddenRenderer h)
+            {
+                SetShape(r, h.blendShapeName, 0f);
+                if (h.originalMesh != null) r.sharedMesh = h.originalMesh;
+                if (HasMaterials(h.originalMaterials)) r.sharedMaterials = h.originalMaterials;
+            }
+
+            /// <summary>An avatar duplicated during the preview wears it too, and would lose its face with these meshes.</summary>
+            void TakeOffCopies()
+            {
+                if (IsEmpty) return;
+                foreach (var r in Loaded<SkinnedMeshRenderer>())
+                {
+                    var h = r.sharedMesh != null ? hidden.Find(x => x.modifiedMesh == r.sharedMesh && x.renderer != r) : null;
+                    if (h != null) TakeOff(r, h);
+                }
+                foreach (var f in Loaded<MeshFilter>())
+                    if (f != null && f.sharedMesh != null && meshes.Contains(f.sharedMesh) && !eyes.Contains(f.gameObject) && !socketObjects.Contains(f.gameObject))
+                        Object.DestroyImmediate(f.gameObject);
+            }
+
+            static IEnumerable<T> Loaded<T>() where T : Component => Resources.FindObjectsOfTypeAll<T>().Where(c => !EditorUtility.IsPersistent(c));
         }
 
         // Where results go: onto the avatar's marker as saved assets, or into an in-memory preview.

@@ -218,6 +218,18 @@ namespace DocMe.EyeInstaller
             foreach (var w in Resources.FindObjectsOfTypeAll<EyeInstallerWindow>()) w.EndTemporaryViews();
         }
 
+        /// <summary>The same before a prefab or scene is written. A prefab that is open saves itself after every change, so
+        /// there the live preview comes back.</summary>
+        internal static void EndTemporaryViewsForSaving()
+        {
+            foreach (var w in Resources.FindObjectsOfTypeAll<EyeInstallerWindow>())
+            {
+                bool again = w.preview != null && w.avatar != null && UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(w.avatar) != null;
+                w.EndTemporaryViews();
+                if (again) w.MarkPreviewDirty();
+            }
+        }
+
         /// <summary>The same for the windows that show one avatar, before a rebuild of its eyes. A live preview starts over
         /// afterwards.</summary>
         internal static void EndTemporaryViewsEverywhere(GameObject avatar)
@@ -1477,6 +1489,17 @@ namespace DocMe.EyeInstaller
             if (face) return;
             if (!seeds.TryGetValue(label, out var list)) seeds[label] = list = new List<IslandPick>();
             list.Add(click);
+        }
+    }
+
+    /// <summary>No scene or prefab is written while a preview is on an avatar. Its meshes are never saved, so the file would
+    /// hold an avatar without a face.</summary>
+    class PreviewSaveGuard : AssetModificationProcessor
+    {
+        static string[] OnWillSaveAssets(string[] paths)
+        {
+            if (paths.Any(p => p.EndsWith(".prefab") || p.EndsWith(".unity"))) EyeInstallerWindow.EndTemporaryViewsForSaving();
+            return paths;
         }
     }
 }

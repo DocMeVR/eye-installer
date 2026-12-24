@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DocMe.HideIslands;
+using UnityEditor;
 using UnityEngine;
 
 namespace DocMe.EyeInstaller
@@ -16,6 +17,7 @@ namespace DocMe.EyeInstaller
         }
 
         readonly List<Shown> shown = new List<Shown>();
+        readonly HashSet<DocMeEyeInstall> others = new HashSet<DocMeEyeInstall>();   // installs that were there before the view
         GameObject avatar;
         long appliedAt;
 
@@ -31,6 +33,7 @@ namespace DocMe.EyeInstaller
             var marker = Marker;
             if (marker == null) { avatar = null; return; }
             appliedAt = marker.appliedAt;
+            others.UnionWith(Resources.FindObjectsOfTypeAll<DocMeEyeInstall>());
 
             foreach (var h in marker.hiddenRenderers)
             {
@@ -64,8 +67,30 @@ namespace DocMe.EyeInstaller
                     var h = s.renderer != null ? marker.hiddenRenderers.Find(x => x.renderer == s.renderer) : null;
                     if (h != null) PutBack(h, s, avatar.GetComponent<DocMeIslandHide>());
                 }
+            if (marker != null) PutBackCopies(marker);
             shown.Clear();
+            others.Clear();
             avatar = null;
+        }
+
+        /// <summary>An avatar duplicated under the view shows its own eyes too, while its install says otherwise.</summary>
+        void PutBackCopies(DocMeEyeInstall marker)
+        {
+            foreach (var copy in Resources.FindObjectsOfTypeAll<DocMeEyeInstall>())
+            {
+                if (copy == marker || copy.appliedAt != appliedAt || others.Contains(copy) || EditorUtility.IsPersistent(copy)) continue;
+                for (int i = 0; i < copy.hiddenRenderers.Count && i < marker.hiddenRenderers.Count; i++)
+                {
+                    DocMeEyeInstall.HiddenRenderer h = copy.hiddenRenderers[i], own = marker.hiddenRenderers[i];
+                    if (h.renderer == null || own.renderer == null || !shown.Exists(s => s.renderer == own.renderer)) continue;
+                    var state = shown.Find(s => s.renderer == own.renderer);
+                    state.renderer = h.renderer;
+                    if (state.materials != null) { state.materials = h.renderer.sharedMaterials; state.worn = own.renderer.sharedMaterials; }
+                    PutBack(h, state, copy.GetComponent<DocMeIslandHide>());
+                }
+                for (int i = 0; i < copy.createdEyes.Count && i < marker.createdEyes.Count; i++)
+                    if (copy.createdEyes[i].go != null && marker.createdEyes[i].go != null) copy.createdEyes[i].go.SetActive(marker.createdEyes[i].go.activeSelf);
+            }
         }
 
         static void PutBack(DocMeEyeInstall.HiddenRenderer h, Shown s, DocMeIslandHide hide)

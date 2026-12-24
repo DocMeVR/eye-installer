@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using DocMe.HideIslands;
 using DocMe.HideIslands.Tests;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace DocMe.EyeInstaller.Tests
@@ -300,6 +302,92 @@ namespace DocMe.EyeInstaller.Tests
 
             window.AddClick("L", new IslandPick { renderer = a.body, vertex = TestFace.LeftEye });
             Assert.IsTrue(window.Clicked("L"));
+        }
+
+        // What the Look page does a moment after a change.
+        void ShowPreview()
+        {
+            const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(EyeInstallerWindow);
+            type.GetField("page", F).SetValue(window, System.Enum.Parse(type.GetNestedType("Page", BindingFlags.NonPublic), "Look"));
+            type.GetMethod("RefreshPreview", F).Invoke(window, null);
+        }
+
+        static Mesh FaceOf(string prefab) => AssetDatabase.LoadAssetAtPath<GameObject>(prefab).GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void APrefabWrittenDuringThePreviewKeepsItsFace(bool installed)
+        {
+            if (installed) a.Install();
+            var face = a.body.sharedMesh;
+            window.ChangeAvatar(a.root);
+            window.LoadPreset(Preset());
+            ShowPreview();
+            Assert.AreNotEqual(face, a.body.sharedMesh, "the preview is on");
+
+            string path = TestAvatar.Folder + "/Avatar.prefab";
+            PrefabUtility.SaveAsPrefabAsset(a.root, path);
+
+            Assert.AreEqual(face, FaceOf(path));
+            Assert.AreEqual(face, a.body.sharedMesh);
+        }
+
+        [Test]
+        public void AnOpenPrefabSavesItsFaceAndThePreviewComesBack()
+        {
+            if (!Application.isBatchMode) Assert.Ignore("opens a prefab, so it runs in the background Unity only");
+            string path = TestAvatar.Folder + "/Avatar.prefab";
+            PrefabUtility.SaveAsPrefabAsset(a.root, path);
+            var stage = PrefabStageUtility.OpenPrefab(path);
+            try
+            {
+                window.ChangeAvatar(stage.prefabContentsRoot);
+                window.LoadPreset(Preset());
+                ShowPreview();
+                var body = stage.prefabContentsRoot.GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.AreNotEqual(a.source, body.sharedMesh, "the preview is on");
+                Assert.IsFalse(stage.scene.isDirty, "a preview is no change to save");
+
+                stage.prefabContentsRoot.transform.Find("Head").localScale = Vector3.one * 1.1f;
+                EditorSceneManager.MarkSceneDirty(stage.scene);
+                typeof(PrefabStage).GetMethod("SavePrefab", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(stage, null);
+
+                Assert.AreEqual(a.source, FaceOf(path));
+                Assert.AreEqual(a.source, body.sharedMesh);
+                Assert.AreEqual(true, typeof(EyeInstallerWindow).GetField("previewDirty", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window));
+            }
+            finally { StageUtility.GoToMainStage(); }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ACopyOfAnInstalledAvatarStaysInstalled(bool deform)
+        {
+            a.Install(deform);
+            var installed = a.body.sharedMesh;
+            var materials = a.body.sharedMaterials;
+            window.ChangeAvatar(a.root);
+            foreach (bool preview in new[] { true, false })
+            {
+                if (preview) ShowPreview(); else window.ShowOriginals(true);
+                Assert.AreNotEqual((installed, 100f), (a.body.sharedMesh, a.Weight("DocMe_HideEyes")), "a view is on");
+                var copy = Object.Instantiate(a.root, a.root.transform.parent);
+                try
+                {
+                    window.EndTemporaryViews();
+
+                    var body = copy.GetComponentInChildren<SkinnedMeshRenderer>();
+                    Assert.AreEqual(installed, body.sharedMesh);
+                    CollectionAssert.AreEqual(materials, body.sharedMaterials);
+                    if (!deform) Assert.AreEqual(100f, body.GetBlendShapeWeight(installed.GetBlendShapeIndex("DocMe_HideEyes")));
+                    var eyes = copy.GetComponentsInChildren<MeshFilter>(true);
+                    Assert.AreEqual(a.Marker.createdEyes.Count, eyes.Length);
+                    Assert.IsTrue(eyes.All(e => e.sharedMesh != null && e.gameObject.activeSelf));
+                    Assert.AreEqual(installed, a.body.sharedMesh);
+                }
+                finally { Object.DestroyImmediate(copy); }
+            }
         }
     }
 }
