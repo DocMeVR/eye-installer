@@ -1118,6 +1118,8 @@ namespace DocMe.EyeInstaller
             {
                 if (h.renderer != null)
                 {
+                    // The renderer keeps weights past the end of its mesh, and a later version of the model may have a shape there.
+                    SetShape(h.renderer, h.blendShapeName, 0f);
                     var materials = HasMaterials(h.originalMaterials) ? OriginalMaterials(h) : null;   // reshade mode appended one
                     var restore = h.originalMesh != null ? h.originalMesh : SourceModel.Resolve(h.sourcePath, h.sourceMeshName, h.renderer.name);
                     if (restore != null) h.renderer.sharedMesh = restore;
