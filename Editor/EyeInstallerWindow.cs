@@ -260,22 +260,24 @@ namespace DocMe.EyeInstaller
         internal static Material FindDefaultMaterial()
         {
             Material result = null;
-            foreach (var eye in new[] { "BasicAnimeEye", "CyberCatEye", "EtherCoreEye" })
+            foreach (string guid in AssetDatabase.FindAssets("t:Material Eye"))
             {
-                string name = "M_" + eye;
-                foreach (string guid in AssetDatabase.FindAssets("t:Material " + name))
-                {
-                    var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                    if (m == null || m.shader == null || !IsStockEye(eye, m.name, m.shader.name)) continue;
-                    if (result != null) return null;
-                    result = m;
-                }
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!HasStockEyeName(System.IO.Path.GetFileNameWithoutExtension(path))) continue;
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null || m.shader == null || !IsStockEye(m.name, m.shader.name)) continue;
+                if (result != null) return null;
+                result = m;
             }
             return result;
         }
 
-        internal static bool IsStockEye(string eye, string materialName, string shaderName)
-            => materialName == "M_" + eye && shaderName == "DocMe/" + eye;
+        static bool HasStockEyeName(string materialName)
+            => materialName.StartsWith("M_", System.StringComparison.Ordinal) && materialName.EndsWith("Eye", System.StringComparison.Ordinal);
+
+        // Every DocMe eye ships as M_<name>Eye with the shader DocMe/<name>Eye.
+        internal static bool IsStockEye(string materialName, string shaderName)
+            => HasStockEyeName(materialName) && shaderName == "DocMe/" + materialName.Substring(2);
 
         static string AssetGuid(Object o)
         {

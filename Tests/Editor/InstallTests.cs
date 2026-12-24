@@ -14,8 +14,11 @@ namespace DocMe.EyeInstaller.Tests
         [TestCase("M_CyberCatEye 1", "DocMe/CyberCatEye", false)]
         [TestCase("M_CyberCatEye", "Standard", false)]
         [TestCase("M_CyberCatEye", "DocMe/BasicAnimeEye", false)]
+        [TestCase("M_SomeNewEye", "DocMe/SomeNewEye", true)]
+        [TestCase("M_SomeHat", "DocMe/SomeHat", false)]
+        [TestCase("CyberCatEye", "DocMe/CyberCatEye", false)]
         public void DefaultRequiresTheMatchingMaterialAndShader(string material, string shader, bool expected)
-            => Assert.AreEqual(expected, EyeInstallerWindow.IsStockEye("CyberCatEye", material, shader));
+            => Assert.AreEqual(expected, EyeInstallerWindow.IsStockEye(material, shader));
 
         TestAvatar a;
 
