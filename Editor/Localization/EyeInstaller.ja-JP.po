@@ -248,9 +248,9 @@ msgstr "新しい目の高さ。1.0 ならアバターの目と同じ高さ。"
 msgid "look.reactToBlink"
 msgstr "まばたきに反応"
 
-#. en: The eye notices when the avatar shuts its eyes. The Cyborg eye closes its shutter then. Flat eyes become part of the face mesh for this.
+#. en: The eye reacts when the avatar shuts its eyes. Flat eyes become part of the face mesh for this.
 msgid "look.reactToBlink.tip"
-msgstr "アバターが目を閉じると新しい目も反応します。Cyborgの目ならシャッターが閉じます。平らな目はこのために顔のメッシュの一部になります。"
+msgstr "アバターが目を閉じると新しい目も反応します。平らな目はこのために顔のメッシュの一部になります。"
 
 #. en: This avatar has no blink shape. Set Eyelids to Blendshapes in its VRC Avatar Descriptor.
 msgid "look.reactToBlink.none"

@@ -187,7 +187,7 @@ msgid "look.reactToBlink"
 msgstr "React when blinking"
 
 msgid "look.reactToBlink.tip"
-msgstr "The eye notices when the avatar shuts its eyes. The Cyborg eye closes its shutter then. Flat eyes become part of the face mesh for this."
+msgstr "The eye reacts when the avatar shuts its eyes. Flat eyes become part of the face mesh for this."
 
 msgid "look.reactToBlink.none"
 msgstr "This avatar has no blink shape. Set Eyelids to Blendshapes in its VRC Avatar Descriptor."
