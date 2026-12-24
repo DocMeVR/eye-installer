@@ -177,6 +177,18 @@ msgstr "This avatar has no iris the eye can copy, so the eye is round."
 msgid "look.matchIris.round"
 msgstr "This eye is always round. It only takes the size, place and angle."
 
+msgid "look.pupilIn"
+msgstr "Pupil toward nose"
+
+msgid "look.pupilIn.tip"
+msgstr "Moves both pupils toward the nose, or apart below 0. At 0 they sit where the material has them."
+
+msgid "look.pupilUp"
+msgstr "Pupil up"
+
+msgid "look.pupilUp.tip"
+msgstr "Moves both pupils up, or down below 0."
+
 msgid "look.size"
 msgstr "Size"
 

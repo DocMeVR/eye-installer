@@ -236,6 +236,22 @@ msgstr "このアバターには形を写せる虹彩がないので、目は丸
 msgid "look.matchIris.round"
 msgstr "この目はいつも丸い形です。大きさ、位置、角度だけ合わせます。"
 
+#. en: Pupil toward nose
+msgid "look.pupilIn"
+msgstr "瞳孔を鼻側へ"
+
+#. en: Moves both pupils toward the nose, or apart below 0. At 0 they sit where the material has them.
+msgid "look.pupilIn.tip"
+msgstr "両目の瞳孔を鼻側へ寄せます。マイナスで外側へ離れ、0 ならマテリアルの位置のままです。"
+
+#. en: Pupil up
+msgid "look.pupilUp"
+msgstr "瞳孔を上へ"
+
+#. en: Moves both pupils up, or down below 0.
+msgid "look.pupilUp.tip"
+msgstr "両目の瞳孔を上へ動かします。マイナスで下がります。"
+
 #. en: Size
 msgid "look.size"
 msgstr "サイズ"

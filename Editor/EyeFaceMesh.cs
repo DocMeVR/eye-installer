@@ -13,13 +13,13 @@ namespace DocMe.EyeInstaller
         public class Placed
         {
             public EyeData eye;
-            public Mesh mesh;            // UV3 holds its gaze bias
+            public Mesh mesh;            // UV3 holds its gaze bias and side
             public Matrix4x4 toWorld;
         }
 
         /// <summary>A copy of the face's mesh with the eyes added, or null when the face has no bones to hang them on.
         /// <paramref name="bones"/> holds the face's bones and any eye bone it lacked. The eyes' submesh is the last.</summary>
-        public static Mesh Add(SkinnedMeshRenderer face, List<Placed> eyes, EyeBlink blink, out Transform[] bones)
+        public static Mesh Add(SkinnedMeshRenderer face, List<Placed> eyes, EyeBlink blink, bool sides, out Transform[] bones)
         {
             var src = face.sharedMesh;
             int n = src.vertexCount;
@@ -38,7 +38,7 @@ namespace DocMe.EyeInstaller
             var normals = work.normals.ToList();
             var tangents = work.tangents.ToList();
             while (tangents.Count < n) tangents.Add(new Vector4(1f, 0f, 0f, 1f));
-            var gaze = Enumerable.Repeat(Vector2.zero, n).ToList();
+            var gaze = Enumerable.Repeat(Vector4.zero, n).ToList();
             var uv = new List<Vector4>();
             var tris = new List<int>();
             var boneOf = new List<int>();
@@ -58,7 +58,9 @@ namespace DocMe.EyeInstaller
                 int start = verts.Count, count = p.mesh.vertexCount;
                 Vector3[] v = p.mesh.vertices, nrm = p.mesh.normals;
                 Vector4[] tan = p.mesh.tangents;
-                Vector2[] uv0 = p.mesh.uv, bias = p.mesh.uv4;
+                Vector2[] uv0 = p.mesh.uv;
+                var bias = new List<Vector4>();
+                p.mesh.GetUVs(3, bias);
                 EyeInstallerCore.MeshFrame(p.mesh, out Vector3 front, out _);
                 for (int i = 0; i < count; i++)
                 {
@@ -69,7 +71,8 @@ namespace DocMe.EyeInstaller
                     normals.Add(normal);
                     tangents.Add(new Vector4(tangent.x, tangent.y, tangent.z, t.w));
                     uv.Add(uv0.Length == count ? uv0[i] : Vector2.zero);
-                    gaze.Add(bias.Length == count ? bias[i] : Vector2.zero);
+                    Vector4 g = bias.Count == count ? bias[i] : Vector4.zero;
+                    gaze.Add(new Vector4(g.x, g.y, 0f, sides ? g.w : 0f));
                     boneOf.Add(b);
                     blink.AddVertex(p.eye, start + i, tangent);
                 }

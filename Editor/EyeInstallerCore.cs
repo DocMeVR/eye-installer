@@ -64,6 +64,8 @@ namespace DocMe.EyeInstaller
             // The eye takes size, shape, place and angle of the avatar's own iris; the settings above come on top. Without
             // an iris to match, the eye is placed as before.
             public bool matchIris = false;
+            // Moves the pupil from where the material has it: x toward the nose, y up, in shares of half the eye's height.
+            public Vector2 pupil;
             // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
             public Material variant;
 
@@ -182,7 +184,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink, matchIris = r.matchIris, variant = r.variant,
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
@@ -387,20 +389,19 @@ namespace DocMe.EyeInstaller
             public bool reacts;
             public Material variant;
 
-            /// <summary>The material with the iris's shape. The creator's own one is never written: the avatar gets a
-            /// variant of it, which follows every other change made to it.</summary>
-            public Material Matched(Material material, Material earlier, IrisMatch iris)
+            /// <summary>The material the new eyes wear. The creator's own one is never written: with the shape of an iris or
+            /// a moved pupil the avatar gets a variant of it, which follows every other change made to it.</summary>
+            public Material Worn(Options opt, IrisMatch iris)
             {
-                if (!EyeMaterial.Changes(material, iris)) return material;
-                if (IsPreview)
-                {
-                    preview.variant = variant = new Material(material) { hideFlags = HideFlags.HideAndDontSave };
-                    EyeMaterial.Match(variant, iris);
-                    return variant;
-                }
-                variant = EyeVariant.For(material, earlier, marker.gameObject.name);
-                EyeMaterial.Match(variant, iris);
-                EditorUtility.SetDirty(variant);
+                bool shaped = iris != null && EyeMaterial.Changes(opt.material, iris);
+                bool moved = opt.pupil != Vector2.zero && EyeMaterial.TakesPupil(opt.material);
+                if (!shaped && !moved) return opt.material;
+                if (IsPreview) preview.variant = variant = new Material(opt.material) { hideFlags = HideFlags.HideAndDontSave };
+                else variant = EyeVariant.For(opt.material, opt.variant, marker.gameObject.name);
+                if (shaped) EyeMaterial.Match(variant, iris);
+                else if (!IsPreview) EyeMaterial.Unmatch(variant);
+                EyeMaterial.MovePupil(variant, opt.material, opt.pupil);
+                if (!IsPreview) EditorUtility.SetDirty(variant);
                 return variant;
             }
 
@@ -423,13 +424,19 @@ namespace DocMe.EyeInstaller
             // The live preview shows where the eye lands; it does not blink.
             if (opt.reactToBlink && !sink.IsPreview) EyeBlink.TryFind(avatar, out sink.face, out sink.blinkShapes);
 
+            IrisMatch iris = null;
             if (opt.matchIris && opt.material != null && MatchIris(avatar, eyes, opt.material, opt.eyeRenderers) is List<EyeData> matched)
             {
                 eyes = matched;
-                opt = opt.Copy();
-                opt.material = sink.Matched(opt.material, opt.variant, eyes[0].iris);
+                iris = eyes[0].iris;
                 if (sink.IsPreview) sink.preview.matched = true;
                 else sink.marker.matched = true;
+            }
+            if (opt.material != null)
+            {
+                var worn = sink.Worn(opt, iris);
+                opt = opt.Copy();
+                opt.material = worn;
             }
 
             // Deform-with-face: re-shader the original geometry in place; no collapse, no quad.
@@ -509,7 +516,7 @@ namespace DocMe.EyeInstaller
                     ApplyFit(stand.transform, d, opt, placeDepth[d]);
                     p.toWorld = stand.transform.localToWorldMatrix;
                 }
-                work = EyeFaceMesh.Add(face, placed, blink, out bones);
+                work = EyeFaceMesh.Add(face, placed, blink, EyeMaterial.TakesPupil(opt.material), out bones);
             }
             finally
             {
@@ -887,7 +894,7 @@ namespace DocMe.EyeInstaller
         /// <summary>Stores, per vertex in UV3, where the avatar's forward axis points in the eye surface's tangent
         /// space, the way the parallax shaders measure view directions (xy over z). The shader subtracts it, so an
         /// eye the installer turned outward still looks straight ahead and its parallax is measured from the avatar's
-        /// forward. Zero when the eye is not angled.</summary>
+        /// forward. Zero when the eye is not angled. The last value is the <see cref="Side"/>.</summary>
         public static void WriteGazeBias(Mesh mesh, EyeData d, Options opt)
         {
             if (mesh == null) return;
@@ -897,9 +904,10 @@ namespace DocMe.EyeInstaller
             bool hasN = normals != null && normals.Length == n, hasT = tangents != null && tangents.Length == n;
             MeshFrame(mesh, out Vector3 meshFront, out _);
             EyeFrame(d, opt, out Vector3 fwd, out Vector3 up, out _);
-            Vector3 fLocal = Quaternion.Inverse(FitRotation(mesh, fwd, up)) * d.forwardWorld.normalized;
+            var toMesh = Quaternion.Inverse(FitRotation(mesh, fwd, up));
+            Vector3 fLocal = toMesh * d.forwardWorld.normalized, across = Vector3.zero;
 
-            var uv3 = new List<Vector2>(n);
+            var uv3 = new List<Vector4>(n);
             for (int i = 0; i < n; i++)
             {
                 Vector3 N = (hasN ? normals[i] : meshFront).normalized;
@@ -910,9 +918,16 @@ namespace DocMe.EyeInstaller
                 T.Normalize();
                 Vector3 B = (Vector3.Cross(N, T) * (t4.w < 0f ? -1f : 1f)).normalized;   // the shaders' bitangent
                 uv3.Add(GazeBias(fLocal, T, B, N));
+                across += T;
             }
+            float side = Side(across, toMesh * d.outwardWorld);
+            for (int i = 0; i < n; i++) uv3[i] = new Vector4(uv3[i].x, uv3[i].y, 0f, side);
             mesh.SetUVs(3, uv3);
         }
+
+        /// <summary>Tells the shader where the nose is, so one pupil setting is mirrored on the two eyes: 2 when the
+        /// picture runs toward it, -2 when it runs away. Not 1, which a graphics card fills in for a mesh without it.</summary>
+        internal static float Side(Vector3 across, Vector3 outward) => Vector3.Dot(across, outward) < 0f ? 2f : -2f;
 
         /// <summary>Tangent-space direction (xy over z) of the axis <paramref name="f"/> in the frame T, B, N.</summary>
         public static Vector2 GazeBias(Vector3 f, Vector3 T, Vector3 B, Vector3 N)

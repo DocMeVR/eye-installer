@@ -25,6 +25,32 @@ namespace DocMe.EyeInstaller
         /// <summary>The shader can draw an oval iris with a round pupil in it.</summary>
         public static bool TakesShape(Material material) => Property(material, "_EyeWidth") != null && Property(material, "_EyeEgg") != null;
 
+        /// <summary>The shader lets the pupil sit off the middle: x toward the nose, y up, in shares of half the height.</summary>
+        public static bool TakesPupil(Material material) => Property(material, "_PupilX") != null && Property(material, "_PupilY") != null;
+
+        /// <summary>How far an avatar's own variant moves the pupil from where the creator's material has it.</summary>
+        internal static Vector2 PupilOf(Material variant)
+        {
+            var from = variant != null ? variant.parent : null;
+            if (!TakesPupil(variant) || !TakesPupil(from)) return Vector2.zero;
+            float By(string ending) => variant.GetFloat(Property(variant, ending)) - from.GetFloat(Property(from, ending));
+            return new Vector2(By("_PupilX"), By("_PupilY"));
+        }
+
+        /// <summary>Moves the pupil away from where <paramref name="from"/> has it.</summary>
+        internal static void MovePupil(Material material, Material from, Vector2 by)
+        {
+            if (!TakesPupil(material)) return;
+            void Move(string ending, float add)
+            {
+                string name = Property(material, ending);
+                if (add == 0f && material.parent == from) material.RevertPropertyOverride(name);
+                else material.SetFloat(name, from.GetFloat(name) + add);
+            }
+            Move("_PupilX", by.x);
+            Move("_PupilY", by.y);
+        }
+
         // These eyes end at half the picture; the rest of it is empty. Other eye shaders fill it.
         static bool HasMargin(Material material) => TakesShape(material) || Property(material, "_EyeSize") != null;
 
@@ -59,6 +85,16 @@ namespace DocMe.EyeInstaller
             foreach (var names in Stencil)
                 foreach (var name in names)
                     if (own.HasFloat(name)) { Set(material, names[0], own.GetFloat(name)); break; }
+        }
+
+        /// <summary>Takes back what <see cref="Match"/> set on a variant.</summary>
+        internal static void Unmatch(Material variant)
+        {
+            void Revert(string ending) { string name = Property(variant, ending); if (name != null) variant.RevertPropertyOverride(name); }
+            Revert("_EyeWidth");
+            Revert("_EyeEgg");
+            foreach (var names in Stencil) Revert(names[0]);
+            variant.renderQueue = variant.parent.renderQueue;
         }
 
         // The eye shaders' ending first (lilToon's names too), then Poiyomi's.

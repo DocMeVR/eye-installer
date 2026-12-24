@@ -32,5 +32,6 @@ namespace DocMe.EyeInstaller
         public int rollMode = 1;   // 1 = mirrored, 2 = independent
         public float angleOut = 0f;
         public float angleUp = 0f;
+        public Vector2 pupil;            // x toward the nose, y up, on top of what the material has
     }
 }

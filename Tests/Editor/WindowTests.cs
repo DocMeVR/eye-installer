@@ -17,7 +17,8 @@ namespace DocMe.EyeInstaller.Tests
         static readonly string[] Strings = { E + "material", E + "eyeMesh", E + "avatar", E + "loadedInstall" };
         static readonly string[] Ints = { E + "evenEyeShapes", E + "rollMode" };
         static readonly string[] Floats = { E + "widthFactor", E + "heightFactor", E + "depthOffset", E + "verticalOffset", E + "horizontalOffset",
-                                            E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp" };
+                                            E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp",
+                                            E + "pupilIn", E + "pupilUp" };
         static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "deformWithFace", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
                                            E + "dropBackFaces", E + "reactToBlink", E + "matchIris", E + "matchChoice", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
 
@@ -209,7 +210,7 @@ namespace DocMe.EyeInstaller.Tests
             window.LoadPreset(Preset(p =>
             {
                 p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true; p.matchIris = true;
-                p.rollMode = EyeInstallerCore.RollSame; p.rollOffset = 15f;
+                p.rollMode = EyeInstallerCore.RollSame; p.rollOffset = 15f; p.pupil = new Vector2(0.1f, -0.05f);
             }));
 
             var opt = window.BuildOptions();
@@ -219,6 +220,7 @@ namespace DocMe.EyeInstaller.Tests
             Assert.AreEqual(2, opt.evenEyeShapes);
             Assert.IsTrue(opt.reactToBlink);
             Assert.IsTrue(opt.matchIris);
+            Assert.AreEqual(new Vector2(0.1f, -0.05f), opt.pupil);
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "L" }, opt));
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "R" }, opt), "older versions rolled both the same way");
 
@@ -226,6 +228,7 @@ namespace DocMe.EyeInstaller.Tests
             opt = window.BuildOptions();
             Assert.IsFalse(opt.deleteOriginal || opt.reactToBlink || opt.matchIris);
             Assert.IsTrue(opt.sinkIntoHead && opt.dropBackFaces);
+            Assert.AreEqual(Vector2.zero, opt.pupil);
             Assert.AreEqual(EyeInstallerCore.RollMirror, opt.rollMode);
         }
 

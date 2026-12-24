@@ -295,9 +295,9 @@ namespace DocMe.EyeInstaller
             }
         }
 
-        /// <summary>Marks the new eyes for the shader: UV3 holds the gaze bias in xy and 1 in z on their vertices. The
-        /// rest of the channel stays as it is.</summary>
-        public void Mark(Mesh mesh, IReadOnlyList<Vector2> gaze)
+        /// <summary>Marks the new eyes for the shader: UV3 holds the gaze bias in xy, 1 in z and the side in w on their
+        /// vertices. The rest of the channel stays as it is. Without a side the mesh keeps three values a vertex.</summary>
+        public void Mark(Mesh mesh, IReadOnlyList<Vector4> gaze)
         {
             var verts = new List<int>();
             foreach (var lid in lids)
@@ -305,15 +305,20 @@ namespace DocMe.EyeInstaller
             Mark(mesh, verts, gaze);
         }
 
-        internal static void Mark(Mesh mesh, IEnumerable<int> verts, IReadOnlyList<Vector2> gaze)
+        internal static void Mark(Mesh mesh, IEnumerable<int> verts, IReadOnlyList<Vector4> gaze)
         {
             const UnityEngine.Rendering.VertexAttribute channel = UnityEngine.Rendering.VertexAttribute.TexCoord3;
             int size = mesh.HasVertexAttribute(channel) ? mesh.GetVertexAttributeDimension(channel) : 0;
             var uv = new List<Vector4>();
             mesh.GetUVs(3, uv);
             while (uv.Count < mesh.vertexCount) uv.Add(Vector4.zero);
-            foreach (int i in verts) uv[i] = new Vector4(gaze[i].x, gaze[i].y, 1f, 0f);
-            EyeMeshReshader.SetUVs(mesh, 3, uv, Mathf.Max(size, 3));
+            int needed = 3;
+            foreach (int i in verts)
+            {
+                uv[i] = new Vector4(gaze[i].x, gaze[i].y, 1f, gaze[i].w);
+                if (gaze[i].w != 0f) needed = 4;
+            }
+            EyeMeshReshader.SetUVs(mesh, 3, uv, Mathf.Max(size, needed));
         }
     }
 }

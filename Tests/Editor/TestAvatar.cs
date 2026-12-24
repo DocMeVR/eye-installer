@@ -206,7 +206,7 @@ namespace DocMe.EyeInstaller.Tests
         public List<string> NewMaterialFiles() => MaterialFiles().Where(p => !materialsBefore.Contains(p)).ToList();
 
         /// <summary>A shader with the settings the installer looks for on an eye.</summary>
-        public Shader EyeShader() => WriteShader("TestEye", "_TE_EyeSize _TE_EyeWidth _TE_EyeEgg _TE_StencilRef _TE_StencilReadMask _TE_StencilWriteMask _TE_StencilComp _TE_StencilPass _TE_StencilFail _TE_StencilZFail");
+        public Shader EyeShader() => WriteShader("TestEye", "_TE_EyeSize _TE_EyeWidth _TE_EyeEgg _TE_PupilX _TE_PupilY _TE_StencilRef _TE_StencilReadMask _TE_StencilWriteMask _TE_StencilComp _TE_StencilPass _TE_StencilFail _TE_StencilZFail");
         public Shader StencilShader() => WriteShader("TestIris", "_StencilRef _StencilPass");
 
         static Shader WriteShader(string name, string floats)

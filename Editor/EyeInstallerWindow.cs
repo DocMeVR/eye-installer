@@ -42,6 +42,7 @@ namespace DocMe.EyeInstaller
         int rollMode = EyeInstallerCore.RollMirror;
         float angleOut = 0f;
         float angleUp = 0f;
+        Vector2 pupil;
 
         readonly HidePickSession hides = new HidePickSession();
         bool advancedEyes, advancedLook, advancedDone, showDetails, showPresets;
@@ -252,6 +253,8 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetInt(PK + "rollMode", rollMode);
             EditorPrefs.SetFloat(PK + "angleOut", angleOut);
             EditorPrefs.SetFloat(PK + "angleUp", angleUp);
+            EditorPrefs.SetFloat(PK + "pupilIn", pupil.x);
+            EditorPrefs.SetFloat(PK + "pupilUp", pupil.y);
         }
 
         void LoadSettings()
@@ -281,6 +284,7 @@ namespace DocMe.EyeInstaller
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             angleOut         = EditorPrefs.GetFloat(PK + "angleOut", angleOut);
             angleUp          = EditorPrefs.GetFloat(PK + "angleUp", angleUp);
+            pupil            = new Vector2(EditorPrefs.GetFloat(PK + "pupilIn", 0f), EditorPrefs.GetFloat(PK + "pupilUp", 0f));
             if (EditorPrefs.HasKey(PK + "matchIris")) matchIris = EditorPrefs.GetBool(PK + "matchIris");
             else
             {
@@ -616,6 +620,7 @@ namespace DocMe.EyeInstaller
             rollMode = r.rollMode;
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink; matchIris = r.matchIris;
+            pupil = EyeMaterial.PupilOf(r.variant);
             eyeRenderer = pinned;
             SaveSettings();
         }
@@ -741,6 +746,7 @@ namespace DocMe.EyeInstaller
                 EditorGUILayout.Space(6);
                 DrawMatchChoice();
                 DrawSize();
+                DrawPupil();
                 if (EditorGUI.EndChangeCheck()) { SaveSettings(); MarkPreviewDirty(); }
                 DrawBlinkChoice();
             }
@@ -829,6 +835,13 @@ namespace DocMe.EyeInstaller
                 widthFactor = Slider(GC("look.width"), widthFactor);
                 heightFactor = Slider(GC("look.height"), heightFactor);
             }
+        }
+
+        void DrawPupil()
+        {
+            if (!EyeMaterial.TakesPupil(material)) return;
+            pupil.x = EditorGUILayout.Slider(GC("look.pupilIn"), pupil.x, -0.3f, 0.3f);
+            pupil.y = EditorGUILayout.Slider(GC("look.pupilUp"), pupil.y, -0.3f, 0.3f);
         }
 
         void DrawBlinkChoice()
@@ -1144,6 +1157,7 @@ namespace DocMe.EyeInstaller
             rollMode = rollMode,
             angleOut = angleOut,
             angleUp = angleUp,
+            pupil = pupil,
             eyeRenderers = eyeRenderer != null && avatar != null && eyeRenderer.transform.IsChildOf(avatar.transform)
                 ? new List<SkinnedMeshRenderer> { eyeRenderer } : null,
         };
@@ -1254,7 +1268,7 @@ namespace DocMe.EyeInstaller
             widthFactor = p.widthFactor; heightFactor = p.heightFactor;
             depthOffset = p.depthOffset; verticalOffset = p.verticalOffset;
             horizontalOffset = p.horizontalOffset; rollOffset = p.rollOffset;
-            rollRightOffset = p.rollRightOffset; angleOut = p.angleOut; angleUp = p.angleUp;
+            rollRightOffset = p.rollRightOffset; angleOut = p.angleOut; angleUp = p.angleUp; pupil = p.pupil;
             rollMode = p.rollMode;
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             SaveSettings();
@@ -1273,7 +1287,7 @@ namespace DocMe.EyeInstaller
             p.widthFactor = widthFactor; p.heightFactor = heightFactor;
             p.depthOffset = depthOffset; p.verticalOffset = verticalOffset;
             p.horizontalOffset = horizontalOffset; p.rollOffset = rollOffset;
-            p.rollRightOffset = rollRightOffset; p.rollMode = rollMode; p.angleOut = angleOut; p.angleUp = angleUp;
+            p.rollRightOffset = rollRightOffset; p.rollMode = rollMode; p.angleOut = angleOut; p.angleUp = angleUp; p.pupil = pupil;
             EditorUtility.SetDirty(p);
             AssetDatabase.SaveAssets();
             log = L.Text("preset.saved", p.name);
