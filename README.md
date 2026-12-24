@@ -1,95 +1,83 @@
 # DocMe Eye Installer
 
-Puts a procedural eye shader onto a VRChat avatar in four steps. Works with the DocMe eye shaders (sold separately) and with any other material meant for a flat eye.
+Puts an eye shader onto your VRChat avatar in four steps. You don't need Blender, and your model file stays as it is.
+
+It works with the [DocMe eyes](https://docme.booth.pm) (sold separately) and with any other material made for a flat eye.
+
+[日本語](Docs~/README.ja.md)
+
+<p>
+<img src="https://raw.githubusercontent.com/DocMeVR/eye-installer/main/Docs~/images/en-eyes.png" alt="Page 2 of the installer, which found both eyes on the avatar." width="32%" align="top">
+<img src="https://raw.githubusercontent.com/DocMeVR/eye-installer/main/Docs~/images/en-look.png" alt="Page 3 with the eye material, two ways to build the eye and the sliders." width="32%" align="top">
+<img src="https://raw.githubusercontent.com/DocMeVR/eye-installer/main/Docs~/images/en-done.png" alt="Page 4 after the install, with buttons to hide leftovers and sliders to fine-tune." width="32%" align="top">
+</p>
+
+## How it works
+
+1. The installer looks for the avatar's eye bones and the part of the mesh that hangs on each one.
+2. It saves a copy of the face mesh in `Assets/DocMe Generated` and puts that copy on the avatar.
+3. On the copy, a blendshape folds the old eyes into the head.
+4. A flat square goes behind each pair of eyelids, where the iris was. It sits on the eye bone, so it looks around with the avatar. The depth you see is painted by the eye shader.
+
+That is the default, **Flat eye in the socket**. The second way is under [Options](#options).
+
+All of this happens in Unity. You upload the mesh copy, the new eyes and their material, and the installer stays behind.
+
+## What you need
+
+- Unity 2022.3 and VRChat SDK 3.5 or newer
+- A humanoid avatar with both eye bones set
+- An eye material
 
 ## Install
 
-1. Add the listing to VRChat Creator Companion: open **https://docmevr.github.io/vpm** and press **Add to VCC**, or add `https://docmevr.github.io/vpm/index.json` under Settings > Packages > Add Repository.
-2. In your avatar project, press **Manage Project** and add **DocMe Eye Installer**.
+1. Open **https://docmevr.github.io/vpm** and press **Add to VCC**.
+2. In the Creator Companion, press **Manage Project** on your avatar project and add **DocMe Eye Installer**. DocMe Hide Mesh Islands comes with it.
 
-Unity 2022.3 and VRChat SDK 3.5 or newer.
+If the button does nothing, add `https://docmevr.github.io/vpm/index.json` under **Settings > Packages > Add Repository**.
 
 ## Use
 
-Open **Tools > DocMe > Eye Shader Installer**.
+Open **Tools > DocMe > Eye Shader Installer**. The [install guide](https://docme.dev/guides/eye-installer/install/) has a picture for every step.
 
-1. **Avatar**: drop your avatar in, or have it selected in the Hierarchy. The tool finds the eyes on its own.
-2. **Eyes**: the found eyes are tinted in the Scene view (blue left, orange right). If a tint is wrong or missing, press *Fix* and click the iris.
-3. **Look**: pick the eye material (*Eyes in this project* lists every DocMe eye you have), choose how to build the eye, set the size. The result shows on the avatar while you change settings. Press **Install eyes**.
-4. **Done**: select leftover highlights and hide them in one go, fine tune size and position, show the original eyes for comparison, or remove everything again.
+1. **Avatar.** Drag your avatar in from the Hierarchy.
+2. **Eyes.** In the Scene view, the left eye turns blue and the right one orange. If a color is in the wrong place or missing, press **Fix left eye** or **Fix right eye** and click the iris.
+3. **Look.** Pick your eye material and set the size. The avatar shows the result while you change things. Then press **Install eyes**.
+4. **Done.** Old highlights still on top? Press **Select parts to hide**, click them and press **Hide selected parts**. You can also fine-tune the size and position here.
 
-A warning that has a fix in the guide shows a **How to fix** button, which opens that fix on docme.dev in the window's language.
+Upload the avatar as usual. The preview turns itself off before you save, upload or press Play.
 
-The live preview and *Show the original eyes* switch off by themselves before you save the scene, upload or press Play, so neither ends up in your avatar.
+## Options
 
-### Two ways to build the eye
+You find these on the Look page. Some only show up when your avatar or your eye material can use them.
 
-- **Flat eye in the socket**: a new flat eye is placed behind the eyelids at the depth of the old iris, and the old eye is hidden. Works on every avatar.
-- **Reuse the avatar's own eye**: the original eye surface gets the new shader, so it keeps moving with blinks and expressions. Best when the old eye is already a flat sheet; a round eye is flattened for you.
+| Option | What it does |
+|---|---|
+| **Flat eye in the socket** | A new flat eye behind the eyelids, the old one hidden. Fits most avatars. |
+| **Reuse the avatar's own eye** | The old eye gets the new shader, so it still moves with blinks and expressions. Best when the old eye is a flat sheet. |
+| **Match the avatar's iris** | The new eye takes the size, shape and angle of the old iris. **Roundness** brings it back toward a circle. |
+| **Build an eye socket (experimental)** | For irises painted on an eyeball. Each eyeball is swapped for a white socket behind the lids, and **Lid edge** sets where the white starts. Expressions that changed the old eyeball no longer show, so try yours before you upload. |
+| **Pupil toward nose**, **Pupil up** | Moves both pupils, if the eye shader can do that. |
+| **React when blinking** | Tells the eye when the avatar shuts its eyes. What happens then is up to the eye. The avatar needs *Eyelids* set in its VRC Avatar Descriptor. |
+| **Angle outward** (Advanced) | Turns the eyes outward, so they don't look thin from the side on a narrow face. |
+| **Blendshapes and the eye** (Advanced) | Keeps a reused eye from stretching when an expression plays. |
 
-### Matching the avatar's iris
+## Good to know
 
-With **Match the avatar's iris** on, the new eye takes the size, shape and angle of the iris the avatar already has, so an oval iris stays oval while the pupil keeps its own shape. The size and position settings come on top of that. Eyes without a shape setting of their own take only the size, place and angle. The window tells you when that happens.
+- **Your model changed?** The avatar remembers its settings, and the eyes are built again when Unity imports the new file.
+- **Want the old eyes back?** On the last page, open **Advanced** and press **Remove the eyes**.
+- **Keep the folder `Assets/DocMe Generated`.** Your avatar wears the meshes in there. If one goes missing, the face disappears. The last page then shows **Rebuild from the saved settings**.
+- **Need the space?** A mesh copy can be hundreds of MB. Unused ones are deleted the next time Unity starts, or right away with **Tools > DocMe > Delete Unused Generated Meshes**.
+- **Your eye material isn't edited.** For a matched iris or a moved pupil, the avatar gets its own variant of it. Colors you change later still come through.
 
-**Roundness** goes from the shape of the iris at 0 to a circle at 1, for an iris that looks stretched with the new eye in it.
+## Help
 
-Turn it off to get the round eye of older versions. Avatars you installed before keep the eyes they have.
+- [Something looks wrong](https://docme.dev/guides/eye-installer/problems/)
+- [Update the installer or an eye](https://docme.dev/guides/eye-installer/update/)
+- [Report a bug](https://github.com/DocMeVR/eye-installer/issues)
 
-### Building an eye socket (experimental)
-
-Some avatars have their irises painted on eyeballs. A flat eye needs a hollow behind the lids there, so the window warns you and offers **Build an eye socket (experimental)**. Each eyeball then folds away, a white socket that hangs on the lids takes its place, and the new eye sits where the iris was painted. The lids still close over it, and it stays inside when the eyes look around.
-
-The installer finds the edge of the lids by itself. If the white starts too far in or too far out, move **Lid edge** and watch the yellow line in the Scene view. **Auto** goes back to the edge it found.
-
-Check blinks and expressions before you upload. Two things to know:
-
-- Shapes that change the iris or pupil on the old eyeball no longer show, because the eyeball is gone.
-- The skin behind the lids has to end in an open edge. If it is closed, the window says so and there is no socket.
-
-### Moving the pupil
-
-**Pupil toward nose** and **Pupil up** show for eyes whose shader can move its pupil. Both eyes move as a mirrored pair.
-
-The matched shape and the moved pupil are saved in a material of the avatar's own, in `Assets/DocMe Generated/Materials`. The material you picked stays as it is, and whatever you change on it later still reaches the avatar.
-
-### Eyes that react to blinking
-
-Some eye materials can react to a blink. Pick one of them and the Look page shows **React when blinking**. The new eye then notices when the avatar shuts its eyes, whether that comes from VRChat's own blinking, face tracking or an expression. What it does then depends on the eye.
-
-The avatar needs a blink: in the VRC Avatar Descriptor, *Eyelids* has to be set to *Blendshapes*, or to *Face Tracking* with shapes that shut the eyes. With *Flat eye in the socket* the new eyes become part of the face mesh, so moving or resizing them on the Done page needs **Apply changes**. The preview in the Scene view does not react.
-
-### Hiding parts
-
-Highlights or decorations from the old eye can sit on top of the new one. On the Done page press **Select parts to hide**, click them in the Scene view (they light up red; a second click unselects), then press **Hide selected parts** or Enter. Every hide rebuilds the mesh once, so select everything first. The hide tool is its own package, **DocMe Hide Mesh Islands**, which VCC installs together with this one; **Tools > DocMe > Hide Mesh Islands** works for any small part of a mesh.
-
-Hidden parts are folded away by a blendshape and can be brought back at any time. If another blendshape pulls a folded part back into view, turn on *Delete hidden parts instead of folding them*.
-
-## If the face disappears
-
-The installer puts a generated copy of the face mesh on the avatar. If that copy goes missing (a copy of the avatar was reverted with an older version, or the file was deleted), the face shows nothing and face tracking has nothing to drive. The Done page then shows **Rebuild from the saved settings**, which puts the eyes and the hidden parts back from what the avatar remembers. An install made before the settings were recorded needs *Remove the eyes* and a fresh Install instead.
-
-## Blendshapes on a reused eye
-
-In *Reuse the avatar's own eye* mode the eye is drawn on the original iris vertices, so a widen or dilate blendshape that moves some of them stretches the drawn eye and bends its parallax. *Blendshapes and the eye* under Advanced on the Look page decides what happens: **As authored** keeps the shapes as they are, **Scale evenly** rewrites every shape so it moves and scales the whole eye as one flat sheet, and **Move only** rewrites them so the eye moves but never changes size. For pupil dilation use the shader's own pupil slider (it can be animated) rather than a mesh shape. The rewrite happens on Install; the Scene view preview shows the shapes as authored.
-
-## Angled eyes
-
-Under *Advanced* on the Look page, **Angle outward** turns each eye toward its own outer side and **Tilt up / down** tilts both. The right eye always mirrors the left. Use it on faces whose eyes sit on the sides, where a straight flat eye thins to a sliver when seen from the side. The parallax keeps working at any angle: the shader works in the eye surface's own tangent space, and the installer builds the tilted eye with its normals and tangents aligned to the tilted plane. The installer also stores a gaze bias in the mesh (UV3) that the DocMe eye shaders read, so an angled eye still looks straight ahead from the front instead of past the viewer; other eye shaders ignore it. **Roll** spins the eye around its view axis; it is mirrored on the right eye unless you turn the mirror off and give the right eye its own value.
-
-### Blender round trip
-
-The tool never changes your model file. It records what it did and rebuilds it when the FBX is reimported, so you can keep editing the model in Blender. Turn this off under Advanced on the Done page if you do not want that.
-
-### Everything is reversible
-
-**Remove the eyes** on the Done page restores the original mesh, and Ctrl+Z brings the eyes back. If **Apply changes** can't build the new eyes, the avatar keeps the eyes it had and the window says why.
-
-Generated meshes live in `Assets/DocMe Generated/Meshes` (versions before 1.2 wrote them to `Assets/DocMe Generated/EyeInstaller`). A face copy with many blendshapes can be hundreds of MB. Files that Remove, Apply changes or an undo leave unused stay until Unity next starts, so Undo keeps working. Then the ones no scene, prefab or animation in the project uses are deleted. **Tools > DocMe > Delete Unused Generated Meshes** frees that space right away and asks first. It skips the files from the current session.
-
-## Language
-
-The window shows English or Japanese. It follows your PC's language until you pick one at the top of the window. With an NDMF tool installed (Modular Avatar, AvatarDoc) it shares that tool's language setting.
+Many warnings in the window have a **How to fix** button that opens the right spot in the guides. The window speaks English and Japanese. You switch at the top.
 
 ## License
 
-MIT, for the installer only. The DocMe eye shaders are not included and may not be resold.
+MIT, for the installer only. The DocMe eyes are not included and may not be resold.
