@@ -789,7 +789,8 @@ namespace DocMe.EyeInstaller
                     using (new EditorGUI.DisabledScope(hidden == 0 && selected == 0))
                         if (GUILayout.Button(HGC("hide.undo"), GUILayout.Width(100), GUILayout.Height(22)))
                             UndoLastHide();
-                    using (new EditorGUI.DisabledScope(hidden == 0))
+                    // An install from an older version has hidden parts but no saved picks.
+                    using (new EditorGUI.DisabledScope(avatar.GetComponent<DocMeIslandHide>() == null))
                         if (GUILayout.Button(HGC("hide.showAll"), GUILayout.Width(90), GUILayout.Height(22)))
                             ClearHides();
                     GUILayout.FlexibleSpace();
