@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.1](https://github.com/DocMeVR/eye-installer/compare/1.9.0...1.9.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **look:** find the blink of avatars that use VRChat face tracking ([bc390cf](https://github.com/DocMeVR/eye-installer/commit/bc390cf3d57936c04c435b4c42c050d7e589a498))
+* **look:** keep a reused eye in place when a blendshape is above 100 or below 0 ([f0b301d](https://github.com/DocMeVR/eye-installer/commit/f0b301d56d3433aa35454b9ff6b84b21a5b84134))
+
 ## [1.9.0](https://github.com/DocMeVR/eye-installer/compare/1.8.0...1.9.0) (2026-12-24)
 
 
