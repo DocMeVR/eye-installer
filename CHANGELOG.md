@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.8.0](https://github.com/DocMeVR/eye-installer/compare/1.7.0...1.8.0) (2026-12-24)
+
+
+### Features
+
+* **look:** let installed eyes react when the avatar blinks ([8e52132](https://github.com/DocMeVR/eye-installer/commit/8e52132996e3e650588fcfd65cf98265baab1c66))
+
+
+### Bug Fixes
+
+* **eyes:** find the eyes on small, scaled and switched-off avatars and on rigs with a bone like Eye_Root ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **eyes:** say so when only one eye was found, and take clicks for an eye without a bone ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **hide:** enable Show all for parts an older version hid ([c7e78a4](https://github.com/DocMeVR/eye-installer/commit/c7e78a487ee682cd6778865c2448b5362fec58e1))
+* **look:** "Place behind the eyelids" switched off now works for new installs ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **look:** fine-tuning no longer moves the eyes off centre and can be undone ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **look:** keep each avatar's settings, eye picks and material changes apart ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **look:** reused eyes keep their place when a blendshape is on and keep extra materials ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+* **look:** select the installed eye material for every DocMe eye ([8bf80ca](https://github.com/DocMeVR/eye-installer/commit/8bf80ca78dd824b3ef5fba006cb827a5c535a34a))
+* **presets:** save all look settings ([e8c2925](https://github.com/DocMeVR/eye-installer/commit/e8c292513176a0e0831eb661ee49624b1b0199c8))
+
 ## [1.7.0](https://github.com/DocMeVR/eye-installer/compare/1.6.2...1.7.0) (2026-12-20)
 
 
