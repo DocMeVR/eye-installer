@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.10.0](https://github.com/DocMeVR/eye-installer/compare/1.9.1...1.10.0) (2026-12-24)
+
+
+### Features
+
+* **look:** list the DocMe eyes in the project to pick from ([d8f70c8](https://github.com/DocMeVR/eye-installer/commit/d8f70c8c8d171814936f3e10778d8d5c0354eb72))
+* **look:** match the avatar's own iris ([897427d](https://github.com/DocMeVR/eye-installer/commit/897427df89680a134c8d5bcfd364cc9a266de56c))
+* **look:** move the pupil ([7a5faf7](https://github.com/DocMeVR/eye-installer/commit/7a5faf76e5f376ad6bd7e8701a96357f7b6dfe0a))
+* **look:** set how round the matched eye is ([61434ce](https://github.com/DocMeVR/eye-installer/commit/61434cef920444813fb67689b4b58d9ac39b19c6))
+
 ## [1.9.1](https://github.com/DocMeVR/eye-installer/compare/1.9.0...1.9.1) (2026-12-24)
 
 
