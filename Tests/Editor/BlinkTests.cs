@@ -17,23 +17,26 @@ namespace DocMe.EyeInstaller.Tests
         Result Install(bool deform) => EyeInstallerCore.Install(a.root, a.Detect(), React(deform));
 
         // What the eye shaders read on the drawn mesh: how far each eye's lid is shut (x the left eye, y the right).
-        Vector2 Lids()
+        Vector2 Lids(params SkinnedMeshRenderer[] drawn)
         {
-            var baked = new Mesh();
-            a.body.BakeMesh(baked);
-            var marks = new List<Vector4>();
-            a.body.sharedMesh.GetUVs(3, marks);
-            Vector3[] v = baked.vertices, n = baked.normals;
-            var t = baked.tangents;
             var read = new Dictionary<bool, List<float>> { [true] = new List<float>(), [false] = new List<float>() };
-            for (int i = 0; i < marks.Count; i++)
+            foreach (var r in drawn.Length > 0 ? drawn : new[] { a.body })
             {
-                if (marks[i].z < 0.5f) continue;
-                Vector3 tangent = ((Vector3)t[i]) / ((Vector3)t[i]).magnitude;
-                float along = Vector3.Dot(n[i], tangent);
-                read[v[i].x < 0f].Add(along / (n[i] - tangent * along).magnitude);
+                var baked = new Mesh();
+                r.BakeMesh(baked);
+                var marks = new List<Vector4>();
+                r.sharedMesh.GetUVs(3, marks);
+                Vector3[] v = baked.vertices, n = baked.normals;
+                var t = baked.tangents;
+                for (int i = 0; i < marks.Count; i++)
+                {
+                    if (marks[i].z < 0.5f) continue;
+                    Vector3 tangent = ((Vector3)t[i]) / ((Vector3)t[i]).magnitude;
+                    float along = Vector3.Dot(n[i], tangent);
+                    read[r.transform.TransformPoint(v[i]).x < 0f].Add(along / (n[i] - tangent * along).magnitude);
+                }
+                Object.DestroyImmediate(baked);
             }
-            Object.DestroyImmediate(baked);
             foreach (var side in read.Values)
             {
                 Assert.IsNotEmpty(side);
@@ -67,6 +70,27 @@ namespace DocMe.EyeInstaller.Tests
             }
             Set("Blink", 50f);
             AssertLids(0.5f, 0.5f, "half way");
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void WithFaceTrackingEachEyeShutsWithItsOwnShape(bool formula, bool deform)
+        {
+            a = new TestAvatar(blink: true);
+            if (!a.BlinkWithFaceTracking(formula)) Assert.Ignore("the avatars SDK has no face tracking");
+            Assert.IsTrue(EyeBlink.TryFind(a.root, out var face, out var shapes));
+            Assert.AreEqual(a.body, face);
+            CollectionAssert.AreEqual(new[] { "Left only", "Right only" }, shapes.Select(a.source.GetBlendShapeName));
+
+            Assert.AreEqual(Result.Installed, Install(deform));
+            foreach (var (shape, left, right) in new[] { ("Left only", 1f, 0f), ("Right only", 0f, 1f), ("Blink", 1f, 1f), ("Squint", 0f, 0f) })
+            {
+                Set(shape, 100f);
+                AssertLids(left, right, shape);
+                Set(shape, 0f);
+            }
         }
 
         [TestCase(false)]

@@ -31,7 +31,7 @@ The live preview and *Show the original eyes* switch off by themselves before yo
 
 Some eye materials can react to a blink. Pick one of them and the Look page shows **React when blinking**. The new eye then notices when the avatar shuts its eyes, whether that comes from VRChat's own blinking, face tracking or an expression. What it does then depends on the eye.
 
-The avatar needs a blink blendshape: in the VRC Avatar Descriptor, *Eyelids* has to be set to *Blendshapes*. With *Flat eye in the socket* the new eyes become part of the face mesh, so moving or resizing them on the Done page needs **Apply changes**. The preview in the Scene view does not react.
+The avatar needs a blink: in the VRC Avatar Descriptor, *Eyelids* has to be set to *Blendshapes*, or to *Face Tracking* with shapes that shut the eyes. With *Flat eye in the socket* the new eyes become part of the face mesh, so moving or resizing them on the Done page needs **Apply changes**. The preview in the Scene view does not react.
 
 ### Hiding parts
 

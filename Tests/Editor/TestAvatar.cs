@@ -78,19 +78,22 @@ namespace DocMe.EyeInstaller.Tests
         // The row of face vertices just above the eyes is the upper lid, the row above it the brows.
         void AddLids()
         {
-            void Shape(string name, float row, float move, bool leftOnly = false)
+            // The left eye lies at -x. Real blinks turn the iris a little as well.
+            void Shape(string name, float row, float move, int side = 0, float turn = 0f)
             {
-                var deltas = new Vector3[source.vertexCount];
+                Vector3[] deltas = new Vector3[source.vertexCount], normals = new Vector3[source.vertexCount];
                 var at = source.vertices;
                 for (int i = 0; i < eyeVertex; i++)
-                    if (Mathf.Abs(at[i].y - row) < 0.01f && (at[i].x < 0f || !leftOnly)) deltas[i] = Vector3.up * move;
-                source.AddBlendShapeFrame(name, 100f, deltas, null, null);
+                    if (Mathf.Abs(at[i].y - row) < 0.01f && at[i].x * side >= 0f) deltas[i] = Vector3.up * move;
+                for (int i = eyeVertex; i < moleVertex; i++) normals[i] = new Vector3(turn, turn, 0f);
+                source.AddBlendShapeFrame(name, 100f, deltas, normals, null);
             }
             Shape("Brows", 1.61f, 0.02f);
-            Shape("Blink", 1.57f, -0.02f);
-            Shape("Left only", 1.57f, -0.018f, leftOnly: true);
+            Shape("Blink", 1.57f, -0.02f, turn: 0.3f);
+            Shape("Left only", 1.57f, -0.018f, side: -1);
             Shape("Squint", 1.57f, -0.01f);
             Shape("Wide", 1.57f, 0.01f);
+            Shape("Right only", 1.57f, -0.018f, side: 1);
         }
 
         // By name, as the installer reads it: the tests compile without the avatars SDK too.
@@ -108,6 +111,55 @@ namespace DocMe.EyeInstaller.Tests
                 for (int i = 0; i < 3; i++) shapes.GetArrayElementAtIndex(i).intValue = i == 0 ? shape : -1;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
+        }
+
+        /// <summary>Blinks through VRChat's own face tracking from now on: a shape per eye, mapped to its key or behind a
+        /// formula next to others that read the key too. False when the avatars SDK is too old for it.</summary>
+        public bool BlinkWithFaceTracking(bool formula)
+        {
+            var descriptor = root.GetComponents<MonoBehaviour>().First(c => c.GetType().Name == "VRCAvatarDescriptor");
+            var keys = descriptor.GetType().GetNestedType("FaceTrackingKey");
+            if (keys == null) return false;
+            using (var so = new SerializedObject(descriptor))
+            {
+                var eyelids = so.FindProperty("customEyeLookSettings.eyelidType");
+                eyelids.enumValueIndex = System.Array.IndexOf(eyelids.enumNames, "FaceTracking");
+                so.FindProperty("customEyeLookSettings.eyelidsSkinnedMesh").objectReferenceValue = null;
+                so.FindProperty("enableFaceTracking").boolValue = true;
+                var meshes = so.FindProperty("faceTrackingMeshes");
+                meshes.arraySize = 1;
+                meshes.GetArrayElementAtIndex(0).objectReferenceValue = body;
+                var sets = so.FindProperty("faceTrackingBlendshapesSetList");
+                sets.arraySize = formula ? 0 : 1;
+                var formulas = so.FindProperty("faceTrackingParameterBehaviors");
+                formulas.arraySize = 0;
+                foreach (var side in new[] { "Left", "Right" })
+                {
+                    string key = "EyeClosed" + side;
+                    if (!formula)
+                    {
+                        var names = sets.GetArrayElementAtIndex(0).FindPropertyRelative("faceTrackingBlendshapeNames");
+                        int k = System.Convert.ToInt32(System.Enum.Parse(keys, key));
+                        if (names.arraySize < 100) names.arraySize = 100;
+                        names.GetArrayElementAtIndex(k).stringValue = side + " only";
+                        continue;
+                    }
+                    foreach (var shape in new[] { "Squint", side + " only", "Wide" })
+                    {
+                        formulas.arraySize++;
+                        var f = formulas.GetArrayElementAtIndex(formulas.arraySize - 1);
+                        var target = f.FindPropertyRelative("targetMode");
+                        target.enumValueIndex = System.Array.IndexOf(target.enumNames, "ApplyToBlendshape");
+                        f.FindPropertyRelative("targetBlendshapeName").stringValue = shape;
+                        f.FindPropertyRelative("customExpression").stringValue = shape == "Wide" ? "" : "min(" + key + "*1.1,1)";
+                        var inputs = f.FindPropertyRelative("inputTrackingKeyNames");
+                        inputs.arraySize = shape == "Wide" ? 1 : 0;
+                        if (shape == "Wide") inputs.GetArrayElementAtIndex(0).stringValue = key;
+                    }
+                }
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            return true;
         }
 
         static Transform Child(Transform parent, string name, Vector3 world)

@@ -17,11 +17,12 @@ namespace DocMe.EyeInstaller
 
         public static bool Supports(Material material) => material != null && material.GetTag(ShaderTag, false) != "";
 
-        /// <summary>The mesh VRChat blinks with and its blink shape, from the avatar descriptor. The descriptor is read by
-        /// name, so the installer compiles without the avatars SDK.</summary>
-        public static bool TryFind(GameObject avatar, out SkinnedMeshRenderer face, out int shape)
+        /// <summary>The mesh VRChat blinks with and the shapes that shut its eyes, from the avatar descriptor: the one blink
+        /// shape, or with Eyelids set to Face Tracking the shape of each eye. The descriptor is read by name, so the
+        /// installer compiles without the avatars SDK.</summary>
+        public static bool TryFind(GameObject avatar, out SkinnedMeshRenderer face, out int[] blink)
         {
-            face = null; shape = -1;
+            face = null; blink = null;
             if (avatar == null) return false;
             foreach (var c in avatar.GetComponents<MonoBehaviour>())
             {
@@ -33,16 +34,99 @@ namespace DocMe.EyeInstaller
                     var shapes = look?.FindPropertyRelative("eyelidsBlendshapes");
                     var mesh = look?.FindPropertyRelative("eyelidsSkinnedMesh");
                     if (type == null || shapes == null || mesh == null || shapes.arraySize == 0) return false;
-                    if (type.enumValueIndex < 0 || type.enumNames[type.enumValueIndex] != "Blendshapes") return false;
+                    string mode = type.enumValueIndex >= 0 ? type.enumNames[type.enumValueIndex] : "";
+                    if (mode == "FaceTracking") return TryFindTracked(so, c.GetType(), avatar, out face, out blink);
+                    if (mode != "Blendshapes") return false;
                     face = mesh.objectReferenceValue as SkinnedMeshRenderer;
-                    shape = shapes.GetArrayElementAtIndex(0).intValue;
+                    blink = new[] { shapes.GetArrayElementAtIndex(0).intValue };
                 }
-                if (face != null && face.sharedMesh != null && face.transform.IsChildOf(avatar.transform)
-                    && shape >= 0 && shape < face.sharedMesh.blendShapeCount) return true;
-                face = null;
+                if (Usable(face, avatar) && blink[0] >= 0 && blink[0] < face.sharedMesh.blendShapeCount) return true;
+                face = null; blink = null;
                 return false;
             }
             return false;
+        }
+
+        static bool Usable(SkinnedMeshRenderer face, GameObject avatar)
+            => face != null && face.sharedMesh != null && face.transform.IsChildOf(avatar.transform);
+
+        // VRChat's own face tracking shuts an eye with the shape a set maps to its EyeClosed key, or with formulas that
+        // read the key. Squint, wide and look formulas read it too; of those shapes the lid's moves the farthest.
+        static bool TryFindTracked(SerializedObject descriptor, System.Type type, GameObject avatar, out SkinnedMeshRenderer face, out int[] blink)
+        {
+            face = null; blink = null;
+            var keys = type.GetNestedType("FaceTrackingKey");
+            var on = descriptor.FindProperty("enableFaceTracking");
+            var meshes = descriptor.FindProperty("faceTrackingMeshes");
+            if (keys == null || meshes == null || on == null || !on.boolValue) return false;
+
+            var found = new List<int>();
+            foreach (var key in new[] { "EyeClosedLeft", "EyeClosedRight" })
+            {
+                if (!System.Enum.IsDefined(keys, key)) return false;
+                var names = MappedShapes(descriptor, System.Convert.ToInt32(System.Enum.Parse(keys, key)));
+                if (names.Count == 0) names = FormulaShapes(descriptor, key);
+                for (int m = 0; m < meshes.arraySize; m++)
+                {
+                    var r = meshes.GetArrayElementAtIndex(m).objectReferenceValue as SkinnedMeshRenderer;
+                    if (!Usable(r, avatar) || (face != null && r != face)) continue;
+                    int shape = Farthest(r.sharedMesh, names);
+                    if (shape < 0) continue;
+                    face = r;
+                    if (!found.Contains(shape)) found.Add(shape);
+                    break;
+                }
+            }
+            blink = found.ToArray();
+            return face != null;
+        }
+
+        static List<string> MappedShapes(SerializedObject descriptor, int key)
+        {
+            var result = new List<string>();
+            var sets = descriptor.FindProperty("faceTrackingBlendshapesSetList");
+            for (int s = 0; sets != null && s < sets.arraySize; s++)
+            {
+                var names = sets.GetArrayElementAtIndex(s).FindPropertyRelative("faceTrackingBlendshapeNames");
+                if (names == null || key < 0 || key >= names.arraySize) continue;
+                string name = names.GetArrayElementAtIndex(key).stringValue;
+                if (!string.IsNullOrEmpty(name)) result.Add(name);
+            }
+            return result;
+        }
+
+        static List<string> FormulaShapes(SerializedObject descriptor, string key)
+        {
+            var result = new List<string>();
+            var formulas = descriptor.FindProperty("faceTrackingParameterBehaviors");
+            for (int b = 0; formulas != null && b < formulas.arraySize; b++)
+            {
+                var formula = formulas.GetArrayElementAtIndex(b);
+                var target = formula.FindPropertyRelative("targetMode");
+                var inputs = formula.FindPropertyRelative("inputTrackingKeyNames");
+                if (target == null || target.enumValueIndex < 0 || target.enumNames[target.enumValueIndex] != "ApplyToBlendshape") continue;
+                bool reads = (formula.FindPropertyRelative("customExpression")?.stringValue ?? "").Contains(key);
+                for (int i = 0; inputs != null && i < inputs.arraySize; i++) reads |= inputs.GetArrayElementAtIndex(i).stringValue == key;
+                if (reads) result.Add(formula.FindPropertyRelative("targetBlendshapeName")?.stringValue ?? "");
+            }
+            return result;
+        }
+
+        static int Farthest(Mesh mesh, List<string> names)
+        {
+            int best = -1;
+            float most = 0f;
+            var moves = new Vector3[mesh.vertexCount];
+            foreach (var name in names)
+            {
+                int shape = mesh.GetBlendShapeIndex(name);
+                if (shape < 0) continue;
+                mesh.GetBlendShapeFrameVertices(shape, mesh.GetBlendShapeFrameCount(shape) - 1, moves, null, null);
+                float far = 0f;
+                foreach (var move in moves) far = Mathf.Max(far, move.sqrMagnitude);
+                if (far > most) { most = far; best = shape; }
+            }
+            return best;
         }
 
         sealed class Lid
@@ -65,22 +149,29 @@ namespace DocMe.EyeInstaller
             for (int e = 0; e < lids.Length; e++) lids[e] = new Lid();
         }
 
-        /// <summary>Null when the blink shape moves nothing near the eyes. Shapes are told apart by what they do to the
-        /// lids and never by name, so winks, closed smiles and face tracking shapes count as well.</summary>
-        public static EyeBlink Read(SkinnedMeshRenderer face, int blinkShape, List<EyeData> allEyes)
+        /// <summary>Null when the blink moves nothing near the eyes. Shapes are told apart by what they do to the lids and
+        /// never by name, so winks, closed smiles and face tracking shapes count as well. <paramref name="blinkOnly"/>
+        /// leaves the other shapes out, which is all the preview needs.</summary>
+        public static EyeBlink Read(SkinnedMeshRenderer face, int[] blinkShapes, List<EyeData> allEyes, bool blinkOnly = false)
         {
             var eyes = allEyes.FindAll(d => d.bone != null);
             if (eyes.Count == 0) return null;
             var blink = new EyeBlink(eyes);
             var mesh = face.sharedMesh;
             var moves = new Vector3[mesh.vertexCount];
-            mesh.GetBlendShapeFrameVertices(blinkShape, mesh.GetBlendShapeFrameCount(blinkShape) - 1, moves, null, null);
+            var shut = new Vector3[mesh.vertexCount];
+            foreach (int s in blinkShapes)
+            {
+                mesh.GetBlendShapeFrameVertices(s, mesh.GetBlendShapeFrameCount(s) - 1, moves, null, null);
+                for (int i = 0; i < shut.Length; i++) shut[i] += moves[i];
+            }
             var world = DocMe.HideIslands.MeshBake.BakeWorldVertices(face, out var baked);
             Object.DestroyImmediate(baked);
-            if (!blink.FindLids(moves, world)) return null;
+            if (!blink.FindLids(shut, world)) return null;
 
             blink.closed = new float[mesh.blendShapeCount][][];
-            for (int s = 0; s < blink.closed.Length; s++) blink.closed[s] = blink.Measure(mesh, s, moves);
+            for (int s = 0; s < blink.closed.Length; s++)
+                if (!blinkOnly || System.Array.IndexOf(blinkShapes, s) >= 0) blink.closed[s] = blink.Measure(mesh, s, moves);
             for (int s = 0; s < blink.closed.Length; s++)
                 for (int e = 0; e < eyes.Count; e++)
                     blink.lids[e].rest += blink.At(mesh, s, e, face.GetBlendShapeWeight(s));
@@ -168,6 +259,13 @@ namespace DocMe.EyeInstaller
             return from;
         }
 
+        /// <summary>How much further one shape shuts an eye at full weight than it does now.</summary>
+        public float ToShut(EyeData eye, SkinnedMeshRenderer face, int shape)
+        {
+            int e = eyes.IndexOf(eye);
+            return e < 0 ? 0f : At(face.sharedMesh, shape, e, 100f) - At(face.sharedMesh, shape, e, face.GetBlendShapeWeight(shape));
+        }
+
         /// <summary>Names a vertex of a new eye. <paramref name="tangent"/> is its tangent on the finished mesh.</summary>
         public void AddVertex(EyeData eye, int vertex, Vector3 tangent)
         {
@@ -201,13 +299,20 @@ namespace DocMe.EyeInstaller
         /// rest of the channel stays as it is.</summary>
         public void Mark(Mesh mesh, IReadOnlyList<Vector2> gaze)
         {
+            var verts = new List<int>();
+            foreach (var lid in lids)
+                foreach (var (vertex, _) in lid.eye) verts.Add(vertex);
+            Mark(mesh, verts, gaze);
+        }
+
+        internal static void Mark(Mesh mesh, IEnumerable<int> verts, IReadOnlyList<Vector2> gaze)
+        {
             const UnityEngine.Rendering.VertexAttribute channel = UnityEngine.Rendering.VertexAttribute.TexCoord3;
             int size = mesh.HasVertexAttribute(channel) ? mesh.GetVertexAttributeDimension(channel) : 0;
             var uv = new List<Vector4>();
             mesh.GetUVs(3, uv);
             while (uv.Count < mesh.vertexCount) uv.Add(Vector4.zero);
-            foreach (var lid in lids)
-                foreach (var (vertex, _) in lid.eye) uv[vertex] = new Vector4(gaze[vertex].x, gaze[vertex].y, 1f, 0f);
+            foreach (int i in verts) uv[i] = new Vector4(gaze[i].x, gaze[i].y, 1f, 0f);
             EyeMeshReshader.SetUVs(mesh, 3, uv, Mathf.Max(size, 3));
         }
     }

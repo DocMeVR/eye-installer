@@ -359,7 +359,7 @@ namespace DocMe.EyeInstaller
             public bool IsPreview => marker == null;
 
             public SkinnedMeshRenderer face;   // the mesh that blinks, when the eyes are to react to it
-            public int blinkShape;
+            public int[] blinkShapes;
             public bool reacts;
 
             public void Commit(Mesh work)
@@ -379,7 +379,7 @@ namespace DocMe.EyeInstaller
         static void Run(GameObject avatar, List<EyeData> eyes, Options opt, Sink sink)
         {
             // The live preview shows where the eye lands; it does not blink.
-            if (opt.reactToBlink && !sink.IsPreview) EyeBlink.TryFind(avatar, out sink.face, out sink.blinkShape);
+            if (opt.reactToBlink && !sink.IsPreview) EyeBlink.TryFind(avatar, out sink.face, out sink.blinkShapes);
 
             // Deform-with-face: re-shader the original geometry in place; no collapse, no quad.
             if (opt.deformWithFace) { ReshadeInPlace(avatar, eyes, opt, sink); return; }
@@ -438,7 +438,7 @@ namespace DocMe.EyeInstaller
         static bool JoinEyes(List<EyeData> eyes, Options opt, Sink sink, Dictionary<EyeData, float> placeDepth)
         {
             var face = sink.face;
-            var blink = EyeBlink.Read(face, sink.blinkShape, eyes);
+            var blink = EyeBlink.Read(face, sink.blinkShapes, eyes);
             if (blink == null) return false;
 
             Mesh work;
@@ -615,7 +615,7 @@ namespace DocMe.EyeInstaller
                 // Evening rewrites every blendshape on the mesh (seconds on a face with hundreds of shapes);
                 // the preview only has to show where the eye lands.
                 int even = sink.IsPreview ? 0 : opt.evenEyeShapes;
-                var blink = smr == sink.face ? EyeBlink.Read(smr, sink.blinkShape, eyes) : null;
+                var blink = smr == sink.face ? EyeBlink.Read(smr, sink.blinkShapes, eyes) : null;
                 var work = EyeMeshReshader.Reshade(smr, canvas, opt, even, blink, out Material[] origMats);
                 sink.reacts |= blink != null;
 
