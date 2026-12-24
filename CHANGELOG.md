@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/DocMeVR/eye-installer/compare/1.8.0...1.9.0) (2026-12-24)
+
+
+### Features
+
+* **help:** How to fix buttons, and warnings shown on the page instead of only in Details ([d625125](https://github.com/DocMeVR/eye-installer/commit/d625125dd5fd82be2a03b58e6927cca9ec2179ba))
+
 ## [1.8.0](https://github.com/DocMeVR/eye-installer/compare/1.7.0...1.8.0) (2026-12-24)
 
 
