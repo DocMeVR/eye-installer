@@ -28,6 +28,10 @@ namespace DocMe.EyeInstaller
         // seeds let one eye collapse several separate islands (iris + highlight + extras).
         public List<IslandPick> seeds = new List<IslandPick>();
 
+        public IrisMatch iris;                        // set when the new eye takes the shape of the avatar's own iris
+
+        internal EyeData Copy() => (EyeData)MemberwiseClone();
+
         public bool HasIsland => renderer != null && island.Count > 0;
         public bool HasSeed => seeds != null && seeds.Count > 0;
     }

@@ -47,6 +47,8 @@ namespace DocMe.EyeInstaller
         public float verticalOffset = 0f;
         public float eyeRadius = 0f; // unified iris radius measured at install (for consistent re-fit)
 
+        public bool matched;         // the eyes stand on the avatar's own irises
+
         public DocMeEyeRecipe recipe = new DocMeEyeRecipe();
         public long appliedAt;       // ticks; orders re-apply against the hide tool
         public string sourceHash;    // import hash of the source model(s) at install time

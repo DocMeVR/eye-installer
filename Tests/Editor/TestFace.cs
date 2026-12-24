@@ -13,6 +13,23 @@ namespace DocMe.EyeInstaller.Tests
         /// <summary>Adds a square sheet of n by n vertices facing forward and returns its first vertex.</summary>
         public static int AddPart(this TestAvatar a, Vector3 center, float half, int n, int bone)
         {
+            var sheet = new List<Vector3>();
+            var corners = new List<int>();
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                    sheet.Add(center + new Vector3((x / (n - 1f) * 2f - 1f) * half, (y / (n - 1f) * 2f - 1f) * half, 0f));
+            for (int y = 0; y < n - 1; y++)
+                for (int x = 0; x < n - 1; x++)
+                {
+                    int p = y * n + x;
+                    corners.AddRange(new[] { p, p + 1, p + n, p + 1, p + n + 1, p + n });
+                }
+            return a.AddPart(sheet, corners, bone);
+        }
+
+        /// <summary>Adds a mesh part in one piece and returns its first vertex.</summary>
+        public static int AddPart(this TestAvatar a, List<Vector3> points, List<int> corners, int bone)
+        {
             var mesh = a.source;
             var v = mesh.vertices.ToList();
             var uv = mesh.uv.ToList();
@@ -20,20 +37,10 @@ namespace DocMe.EyeInstaller.Tests
             var t = mesh.triangles.ToList();
             var bind = mesh.bindposes;
             int first = v.Count;
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float s = x / (n - 1f), r = y / (n - 1f);
-                    v.Add(center + new Vector3((s * 2f - 1f) * half, (r * 2f - 1f) * half, 0f));
-                    uv.Add(new Vector2(s, r));
-                    w.Add(new BoneWeight { boneIndex0 = bone, weight0 = 1f });
-                }
-            for (int y = 0; y < n - 1; y++)
-                for (int x = 0; x < n - 1; x++)
-                {
-                    int p = first + y * n + x;
-                    t.AddRange(new[] { p, p + 1, p + n, p + 1, p + n + 1, p + n });
-                }
+            v.AddRange(points);
+            uv.AddRange(points.Select(p => new Vector2(p.x, p.y)));
+            w.AddRange(points.Select(p => new BoneWeight { boneIndex0 = bone, weight0 = 1f }));
+            t.AddRange(corners.Select(i => first + i));
             mesh.Clear();
             mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
             mesh.boneWeights = w.ToArray(); mesh.bindposes = bind;

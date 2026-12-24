@@ -15,6 +15,7 @@ namespace DocMe.EyeInstaller
         public bool deformWithFace = false;
         public bool flattenEye = true;
         public bool reactToBlink = false;
+        public bool matchIris = false;   // off for presets saved before it existed
         public bool deleteOriginal = false;
         public bool sinkIntoHead = true;
         public bool dropBackFaces = true;

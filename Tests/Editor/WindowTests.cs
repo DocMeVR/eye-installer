@@ -19,7 +19,7 @@ namespace DocMe.EyeInstaller.Tests
         static readonly string[] Floats = { E + "widthFactor", E + "heightFactor", E + "depthOffset", E + "verticalOffset", E + "horizontalOffset",
                                             E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp" };
         static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "deformWithFace", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
-                                           E + "dropBackFaces", E + "reactToBlink", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
+                                           E + "dropBackFaces", E + "reactToBlink", E + "matchIris", E + "matchChoice", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
 
         readonly List<System.Action> restore = new List<System.Action>();
         TestAvatar a;
@@ -208,7 +208,7 @@ namespace DocMe.EyeInstaller.Tests
             a.eye.SetOverrideTag(EyeBlink.ShaderTag, "1");
             window.LoadPreset(Preset(p =>
             {
-                p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true;
+                p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true; p.matchIris = true;
                 p.rollMode = EyeInstallerCore.RollSame; p.rollOffset = 15f;
             }));
 
@@ -218,14 +218,45 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsFalse(opt.dropBackFaces);
             Assert.AreEqual(2, opt.evenEyeShapes);
             Assert.IsTrue(opt.reactToBlink);
+            Assert.IsTrue(opt.matchIris);
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "L" }, opt));
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "R" }, opt), "older versions rolled both the same way");
 
             window.LoadPreset(Preset());
             opt = window.BuildOptions();
-            Assert.IsFalse(opt.deleteOriginal || opt.reactToBlink);
+            Assert.IsFalse(opt.deleteOriginal || opt.reactToBlink || opt.matchIris);
             Assert.IsTrue(opt.sinkIntoHead && opt.dropBackFaces);
             Assert.AreEqual(EyeInstallerCore.RollMirror, opt.rollMode);
+        }
+
+        [Test]
+        public void TheTickStartsFromTheIrisAndGivesTheOldNumbersBack()
+        {
+            window.LoadPreset(Preset(p => { p.widthFactor = p.heightFactor = 1.9f; p.angleOut = 12f; p.verticalOffset = 0.001f; }));
+            window.MatchIris(true);
+            var opt = window.BuildOptions();
+            Assert.IsTrue(opt.matchIris);
+            Assert.AreEqual(EyeInstallerCore.OwnSize, opt.widthFactor);
+            Assert.AreEqual(0f, opt.angleOut);
+            Assert.AreEqual(0f, opt.verticalOffset);
+
+            window.MatchIris(false);
+            opt = window.BuildOptions();
+            Assert.AreEqual(1.9f, opt.widthFactor);
+            Assert.AreEqual(12f, opt.angleOut);
+        }
+
+        [Test]
+        public void ANewAvatarStartsWithTheTickAndAnOlderInstallWithout()
+        {
+            EditorPrefs.DeleteKey(E + "matchChoice");
+            a.Install();
+            window.ChangeAvatar(a.root);
+            Assert.IsFalse(window.BuildOptions().matchIris);
+            EyeInstallerCore.Revert(a.root);
+            window.ChangeAvatar(null);
+            window.ChangeAvatar(a.root);
+            Assert.IsTrue(window.BuildOptions().matchIris);
         }
 
         [Test]

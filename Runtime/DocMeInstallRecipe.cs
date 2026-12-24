@@ -21,6 +21,8 @@ namespace DocMe.EyeInstaller
         public int rollMode;   // 0 = both eyes roll the same way (older installs), 1 = mirrored, 2 = independent
         public int evenEyeShapes;
         public bool reactToBlink;
+        public bool matchIris;      // off for installs made before it existed
+        public Material variant;    // the avatar's own variant of the material, with the iris's shape
         public List<SkinnedMeshRenderer> eyeRenderers = new List<SkinnedMeshRenderer>();
         public List<DocMePick> picks = new List<DocMePick>();
     }

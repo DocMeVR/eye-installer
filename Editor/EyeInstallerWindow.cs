@@ -29,6 +29,8 @@ namespace DocMe.EyeInstaller
         bool dropBackFaces = true;
         int evenEyeShapes = 0;
         bool reactToBlink = false;
+        bool matchIris = true;
+        System.Action unmatched;         // puts size, place and angle back to what they were before the tick
         bool lockAspect = true;
         float widthFactor = 1.3f;
         float heightFactor = 1.3f;
@@ -235,6 +237,7 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetBool(PK + "dropBackFaces", dropBackFaces);
             EditorPrefs.SetInt(PK + "evenEyeShapes", evenEyeShapes);
             EditorPrefs.SetBool(PK + "reactToBlink", reactToBlink);
+            EditorPrefs.SetBool(PK + "matchIris", matchIris);
             EditorPrefs.SetBool(PK + "lockAspect", lockAspect);
             EditorPrefs.SetBool(PK + "preview", previewOn);
             EditorPrefs.SetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
@@ -278,6 +281,41 @@ namespace DocMe.EyeInstaller
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             angleOut         = EditorPrefs.GetFloat(PK + "angleOut", angleOut);
             angleUp          = EditorPrefs.GetFloat(PK + "angleUp", angleUp);
+            if (EditorPrefs.HasKey(PK + "matchIris")) matchIris = EditorPrefs.GetBool(PK + "matchIris");
+            else
+            {
+                PlainFit();   // the last numbers were made for eyes that were not matched
+                EditorPrefs.DeleteKey(PK + "loadedInstall");   // an installed avatar brings its own back
+            }
+        }
+
+        void PlainFit()
+        {
+            widthFactor = heightFactor = EyeInstallerCore.OwnSize; lockAspect = true;
+            depthOffset = verticalOffset = horizontalOffset = rollOffset = rollRightOffset = angleOut = angleUp = 0f;
+            rollMode = EyeInstallerCore.RollMirror;
+        }
+
+        /// <summary>Size, place and angle come on top of the matched iris, so they start from nothing with the tick and come
+        /// back without it.</summary>
+        internal void MatchIris(bool on)
+        {
+            if (matchIris == on) return;
+            matchIris = on;
+            if (on)
+            {
+                float w = widthFactor, h = heightFactor, depth = depthOffset, up = verticalOffset, apart = horizontalOffset;
+                float roll = rollOffset, rollR = rollRightOffset, turn = angleOut, tilt = angleUp;
+                int mode = rollMode;
+                bool same = lockAspect;
+                unmatched = () =>
+                {
+                    widthFactor = w; heightFactor = h; depthOffset = depth; verticalOffset = up; horizontalOffset = apart;
+                    rollOffset = roll; rollRightOffset = rollR; angleOut = turn; angleUp = tilt; rollMode = mode; lockAspect = same;
+                };
+                PlainFit();
+            }
+            else unmatched?.Invoke();
         }
 
         internal static System.Func<GameObject> StartAvatar = () => LoadSavedAvatar() ?? AvatarFromSelection();
@@ -545,7 +583,8 @@ namespace DocMe.EyeInstaller
             SaveSettings();
             if (avatar == null) return;
             detected = EyeAvatarDetector.Detect(avatar, out detectLog);
-            if (HasInstall()) { LoadFromInstall(); if (hides.Count > 0) hides.Reload(); page = Page.Done; }
+            if (!HasInstall()) MatchIris(EditorPrefs.GetBool(PK + "matchChoice", true));
+            else { LoadFromInstall(); if (hides.Count > 0) hides.Reload(); page = Page.Done; }
             SceneView.RepaintAll();
         }
 
@@ -576,7 +615,7 @@ namespace DocMe.EyeInstaller
             rollOffset = r.rollOffset; rollRightOffset = r.rollRightOffset; angleOut = r.angleOut; angleUp = r.angleUp;
             rollMode = r.rollMode;
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
-            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink;
+            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink; matchIris = r.matchIris;
             eyeRenderer = pinned;
             SaveSettings();
         }
@@ -700,16 +739,8 @@ namespace DocMe.EyeInstaller
                     L.Text("look.mode.reuse.about"));
 
                 EditorGUILayout.Space(6);
-                if (lockAspect)
-                {
-                    float s = EditorGUILayout.Slider(GC("look.size"), widthFactor, 0.3f, 3f);
-                    widthFactor = heightFactor = s;
-                }
-                else
-                {
-                    widthFactor  = EditorGUILayout.Slider(GC("look.width"), widthFactor, 0.3f, 3f);
-                    heightFactor = EditorGUILayout.Slider(GC("look.height"), heightFactor, 0.3f, 3f);
-                }
+                DrawMatchChoice();
+                DrawSize();
                 if (EditorGUI.EndChangeCheck()) { SaveSettings(); MarkPreviewDirty(); }
                 DrawBlinkChoice();
             }
@@ -775,6 +806,29 @@ namespace DocMe.EyeInstaller
                                         "look.roll.left", "look.roll.right", "look.customMesh", "look.shapes" })
                 widest = Mathf.Max(widest, EditorStyles.label.CalcSize(new GUIContent(L.Text(key))).x);
             return widest + 15f + 8f;
+        }
+
+        void DrawMatchChoice()
+        {
+            bool match = EditorGUILayout.ToggleLeft(GC("look.matchIris"), matchIris);
+            if (match != matchIris) { MatchIris(match); EditorPrefs.SetBool(PK + "matchChoice", match); }
+            Mark("match");
+            if (!matchIris) return;
+            if (preview != null && !previewDirty && !preview.IsEmpty && !preview.matched) GUILayout.Label(L.Text("look.matchIris.none"), _hint);
+            else if (material != null && !EyeMaterial.TakesShape(material)) GUILayout.Label(L.Text("look.matchIris.round"), _hint);
+        }
+
+        // A matched eye reads 1 at the size of the avatar's own iris.
+        void DrawSize()
+        {
+            float unit = matchIris ? EyeInstallerCore.OwnSize : 1f;
+            float Slider(GUIContent label, float value) => EditorGUILayout.Slider(label, value / unit, 0.3f, matchIris ? 2f : 3f) * unit;
+            if (lockAspect) widthFactor = heightFactor = Slider(GC("look.size"), widthFactor);
+            else
+            {
+                widthFactor = Slider(GC("look.width"), widthFactor);
+                heightFactor = Slider(GC("look.height"), heightFactor);
+            }
         }
 
         void DrawBlinkChoice()
@@ -871,16 +925,7 @@ namespace DocMe.EyeInstaller
             {
                 GUILayout.Label(L.Text("done.fineTune"), EditorStyles.boldLabel);
                 EditorGUI.BeginChangeCheck();
-                if (lockAspect)
-                {
-                    float s = EditorGUILayout.Slider(GC("look.size"), widthFactor, 0.3f, 3f);
-                    widthFactor = heightFactor = s;
-                }
-                else
-                {
-                    widthFactor  = EditorGUILayout.Slider(GC("look.width"), widthFactor, 0.3f, 3f);
-                    heightFactor = EditorGUILayout.Slider(GC("look.height"), heightFactor, 0.3f, 3f);
-                }
+                DrawSize();
                 depthOffset      = EditorGUILayout.Slider(GC("look.depth"), depthOffset, -0.02f, 0.02f);
                 verticalOffset   = EditorGUILayout.Slider(GC("look.upDown"), verticalOffset, -0.02f, 0.02f);
                 horizontalOffset = EditorGUILayout.Slider(GC("look.apart"), horizontalOffset, -0.02f, 0.02f);
@@ -1087,6 +1132,8 @@ namespace DocMe.EyeInstaller
             dropBackFaces = dropBackFaces,
             evenEyeShapes = evenEyeShapes,
             reactToBlink = reactToBlink && EyeBlink.Supports(material),
+            matchIris = matchIris,
+            variant = Installed() != null ? Installed().recipe.variant : null,
             widthFactor = widthFactor,
             heightFactor = heightFactor,
             depthOffset = depthOffset,
@@ -1147,6 +1194,7 @@ namespace DocMe.EyeInstaller
                     DocMeHelp.Note("report.meshHidden", L.Text("notice.meshHidden", h.renderer.name));
                 }
             }
+            if (marker.recipe.matchIris) sb.AppendLine(L.Text(marker.matched ? "report.matched" : "look.matchIris.none"));
             if (marker.createdEyes.Count > 0)
                 sb.AppendLine(L.Count(marker.createdEyes.Count, "report.placed", marker.createdEyes.Count));
             return sb.ToString().TrimEnd();
@@ -1176,7 +1224,7 @@ namespace DocMe.EyeInstaller
         {
             var marker = Installed();
             deformWithFace = marker.appliedAt == 0 || marker.recipe.deformWithFace;
-            if (marker.appliedAt != 0) reactToBlink = marker.recipe.reactToBlink;
+            if (marker.appliedAt != 0) { reactToBlink = marker.recipe.reactToBlink; matchIris = marker.recipe.matchIris; }
             Install();
         }
 
@@ -1199,7 +1247,7 @@ namespace DocMe.EyeInstaller
         {
             material = p.material; eyeMesh = p.eyeMesh;
             hideOriginal = p.hideOriginal; inSocket = p.inSocket;
-            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye; reactToBlink = p.reactToBlink;
+            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye; reactToBlink = p.reactToBlink; matchIris = p.matchIris;
             deleteOriginal = p.deleteOriginal; sinkIntoHead = p.sinkIntoHead;
             dropBackFaces = p.dropBackFaces; evenEyeShapes = p.evenEyeShapes;
             lockAspect = p.lockAspect;
@@ -1218,7 +1266,7 @@ namespace DocMe.EyeInstaller
         {
             p.material = material; p.eyeMesh = eyeMesh;
             p.hideOriginal = hideOriginal; p.inSocket = inSocket;
-            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye; p.reactToBlink = reactToBlink;
+            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye; p.reactToBlink = reactToBlink; p.matchIris = matchIris;
             p.deleteOriginal = deleteOriginal; p.sinkIntoHead = sinkIntoHead;
             p.dropBackFaces = dropBackFaces; p.evenEyeShapes = evenEyeShapes;
             p.lockAspect = lockAspect;

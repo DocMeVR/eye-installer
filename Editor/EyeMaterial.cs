@@ -1,0 +1,85 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace DocMe.EyeInstaller
+{
+    /// <summary>What an eye material lets the installer set. Found by how its properties end (_CC_EyeWidth, _CA_EyeWidth),
+    /// so every eye that follows the pattern works and none is listed by name.</summary>
+    public static class EyeMaterial
+    {
+        /// <summary>The first property with this ending, or null.</summary>
+        public static string Property(Material material, string ending)
+        {
+            var shader = material != null ? material.shader : null;
+            if (shader == null) return null;
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+            {
+                var type = shader.GetPropertyType(i);
+                if (type != ShaderPropertyType.Float && type != ShaderPropertyType.Range) continue;
+                string name = shader.GetPropertyName(i);
+                if (name.EndsWith(ending, System.StringComparison.Ordinal)) return name;
+            }
+            return null;
+        }
+
+        /// <summary>The shader can draw an oval iris with a round pupil in it.</summary>
+        public static bool TakesShape(Material material) => Property(material, "_EyeWidth") != null && Property(material, "_EyeEgg") != null;
+
+        // These eyes end at half the picture; the rest of it is empty. Other eye shaders fill it.
+        static bool HasMargin(Material material) => TakesShape(material) || Property(material, "_EyeSize") != null;
+
+        /// <summary>How wide the eye's picture has to be for an iris of height 1. A shader that only draws round eyes gets
+        /// the size between the iris's width and height.</summary>
+        internal static float Picture(Material material, float width)
+        {
+            if (TakesShape(material)) return 2f;
+            return HasMargin(material) ? 1f + Mathf.Min(width, 1f) : EyeInstallerCore.OwnSize;
+        }
+
+        /// <summary>How far a reused iris is widened, so its edge does not cut into the drawn one.</summary>
+        internal static float Rim(Material material) => HasMargin(material) ? 1.04f : EyeInstallerCore.OwnSize;
+
+        /// <summary>Whether <see cref="Match"/> has anything to set on it.</summary>
+        internal static bool Changes(Material material, IrisMatch iris) => TakesShape(material) || ShowsThrough(material, iris);
+
+        static bool ShowsThrough(Material material, IrisMatch iris) =>
+            iris.painted != null && UsesStencil(iris.painted) && Property(material, "_StencilRef") != null;
+
+        /// <summary>Gives the material the iris's shape, and lets it show through the hair where the iris did.</summary>
+        internal static void Match(Material material, IrisMatch iris)
+        {
+            if (TakesShape(material))
+            {
+                Set(material, "_EyeWidth", iris.width);
+                Set(material, "_EyeEgg", iris.taper);
+            }
+            var own = iris.painted;
+            if (!ShowsThrough(material, iris)) return;
+            material.renderQueue = own.renderQueue;
+            foreach (var names in Stencil)
+                foreach (var name in names)
+                    if (own.HasFloat(name)) { Set(material, names[0], own.GetFloat(name)); break; }
+        }
+
+        // The eye shaders' ending first (lilToon's names too), then Poiyomi's.
+        static readonly string[][] Stencil =
+        {
+            new[] { "_StencilRef" }, new[] { "_StencilReadMask" }, new[] { "_StencilWriteMask" },
+            new[] { "_StencilComp", "_StencilCompareFunction" }, new[] { "_StencilPass", "_StencilPassOp" },
+            new[] { "_StencilFail", "_StencilFailOp" }, new[] { "_StencilZFail", "_StencilZFailOp" },
+        };
+
+        static bool UsesStencil(Material own)
+        {
+            float Get(params string[] names) { foreach (var n in names) if (own.HasFloat(n)) return own.GetFloat(n); return 0f; }
+            var comp = (CompareFunction)(int)Get("_StencilComp", "_StencilCompareFunction");
+            return (comp != CompareFunction.Always && comp != CompareFunction.Disabled) || Get("_StencilPass", "_StencilPassOp") != 0f;
+        }
+
+        static void Set(Material material, string ending, float value)
+        {
+            string name = Property(material, ending);
+            if (name != null) material.SetFloat(name, value);
+        }
+    }
+}

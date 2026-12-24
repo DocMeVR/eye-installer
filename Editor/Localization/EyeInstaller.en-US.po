@@ -165,6 +165,18 @@ msgstr "Reuse the avatar's own eye"
 msgid "look.mode.reuse.about"
 msgstr "The original eye surface gets the new shader, so it still moves with blinks and expressions. Best when the old eye is a flat sheet."
 
+msgid "look.matchIris"
+msgstr "Match the avatar's iris"
+
+msgid "look.matchIris.tip"
+msgstr "The new eye takes the size, shape and angle of the avatar's own iris. The settings below come on top."
+
+msgid "look.matchIris.none"
+msgstr "This avatar has no iris the eye can copy, so the eye is round."
+
+msgid "look.matchIris.round"
+msgstr "This eye is always round. It only takes the size, place and angle."
+
 msgid "look.size"
 msgstr "Size"
 
@@ -407,6 +419,9 @@ msgstr "⚠ A left eye click landed on '{0}', not on this avatar. Use auto again
 
 msgid "notice.clickElsewhere.right"
 msgstr "⚠ A right eye click landed on '{0}', not on this avatar. Use auto again and re-click."
+
+msgid "report.matched"
+msgstr "The eyes have the shape of the avatar's iris."
 
 msgid "report.placed"
 msgstr "Placed {0} eye objects."

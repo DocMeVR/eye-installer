@@ -24,13 +24,14 @@ namespace DocMe.EyeInstaller.Tests
         public readonly Material face, eye;
         public readonly int eyeVertex, moleVertex;
 
-        readonly HashSet<string> meshesBefore;
+        readonly HashSet<string> meshesBefore, materialsBefore;
         readonly string watchBefore, sessionBefore;
         readonly List<Object> extra = new List<Object>();
 
         public TestAvatar(bool blink = false, bool eyesOnFace = true)
         {
             meshesBefore = new HashSet<string>(GeneratedMeshes.MeshFiles(GeneratedMeshes.Folders));
+            materialsBefore = new HashSet<string>(MaterialFiles());
             watchBefore = File.Exists(GeneratedMeshes.WatchFile) ? File.ReadAllText(GeneratedMeshes.WatchFile) : null;
             sessionBefore = SessionState.GetString(GeneratedMeshes.SessionKey, "");
             if (AssetDatabase.IsValidFolder(Folder)) AssetDatabase.DeleteAsset(Folder);
@@ -200,6 +201,27 @@ namespace DocMe.EyeInstaller.Tests
 
         public List<string> NewMeshFiles() => GeneratedMeshes.MeshFiles(GeneratedMeshes.Folders).Where(p => !meshesBefore.Contains(p)).ToList();
 
+        const string Materials = SourceModel.GenRoot + "/Materials";
+        static IEnumerable<string> MaterialFiles() => Directory.Exists(Materials) ? Directory.GetFiles(Materials, "*.mat").Select(p => p.Replace('\\', '/')) : new string[0];
+        public List<string> NewMaterialFiles() => MaterialFiles().Where(p => !materialsBefore.Contains(p)).ToList();
+
+        /// <summary>A shader with the settings the installer looks for on an eye.</summary>
+        public Shader EyeShader() => WriteShader("TestEye", "_TE_EyeSize _TE_EyeWidth _TE_EyeEgg _TE_StencilRef _TE_StencilReadMask _TE_StencilWriteMask _TE_StencilComp _TE_StencilPass _TE_StencilFail _TE_StencilZFail");
+        public Shader StencilShader() => WriteShader("TestIris", "_StencilRef _StencilPass");
+
+        static Shader WriteShader(string name, string floats)
+        {
+            string path = Folder + "/" + name + ".shader";
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, "Shader \"Hidden/DocMe/" + name + "\" { Properties { _Color (\"Color\", Color) = (1,1,1,1)\n"
+                    + string.Join("\n", floats.Split(' ').Select(f => f + " (\"" + f + "\", Float) = " + (f.EndsWith("StencilComp") ? "8" : "0")))
+                    + "\n} SubShader { Pass { Color [_Color] } } }");
+                AssetDatabase.ImportAsset(path);
+            }
+            return AssetDatabase.LoadAssetAtPath<Shader>(path);
+        }
+
         public static bool OnDisk(Object o) => o != null && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(o)) && File.Exists(AssetDatabase.GetAssetPath(o));
 
         public static bool Watched(Object o) => GeneratedMeshes.ReadWatch().Contains(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(o)));
@@ -212,7 +234,8 @@ namespace DocMe.EyeInstaller.Tests
             foreach (var o in extra) if (o is GameObject g) foreach (var t in g.GetComponentsInChildren<Transform>(true)) Undo.ClearUndo(t.gameObject);
             EditorSceneManager.ClosePreviewScene(scene);
             foreach (var o in extra) if (o != null && !(o is GameObject)) Object.DestroyImmediate(o, true);
-            foreach (var p in NewMeshFiles()) AssetDatabase.DeleteAsset(p);
+            foreach (var p in NewMeshFiles().Concat(NewMaterialFiles())) AssetDatabase.DeleteAsset(p);
+            if (materialsBefore.Count == 0 && AssetDatabase.IsValidFolder(Materials) && Directory.GetFileSystemEntries(Materials).Length == 0) AssetDatabase.DeleteAsset(Materials);
             AssetDatabase.DeleteAsset(Folder);
             if (watchBefore != null) File.WriteAllText(GeneratedMeshes.WatchFile, watchBefore);
             else if (File.Exists(GeneratedMeshes.WatchFile)) File.Delete(GeneratedMeshes.WatchFile);

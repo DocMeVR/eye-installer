@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using DocMe.HideIslands;
 using UnityEngine;
@@ -16,6 +17,9 @@ namespace DocMe.EyeInstaller
         public const string GenDir = SourceModel.GenDir;
         public const int RollSame = 0, RollMirror = 1, RollIndependent = 2;
         const string HideShape = "DocMe_HideEyes";
+        /// <summary>The size setting at which a matched eye is exactly as big as the avatar's own.</summary>
+        internal const float OwnSize = 1.3f;
+        const float IrisGap = 0.0003f;     // in front of the avatar's iris, in metres on a person-sized avatar
         internal const string MeshSuffix = "_DocMeEyes";
 
         public class Options
@@ -57,6 +61,13 @@ namespace DocMe.EyeInstaller
             // The eye's shader hears when the avatar shuts its eyes. Only the mesh that blinks can tell it, so placed
             // eyes become part of the face mesh then.
             public bool reactToBlink = false;
+            // The eye takes size, shape, place and angle of the avatar's own iris; the settings above come on top. Without
+            // an iris to match, the eye is placed as before.
+            public bool matchIris = false;
+            // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
+            public Material variant;
+
+            internal Options Copy() => (Options)MemberwiseClone();
         }
 
         public enum InstallResult { Installed, InstalledOriginalsVisible, InstalledOneEye, InstalledNoBlink, NoEyes, NoEyeSurface, NoMaterial, Error }
@@ -124,12 +135,12 @@ namespace DocMe.EyeInstaller
         {
             if (opt.material == null) return InstallResult.NoMaterial;
             if (eyes == null || !eyes.Exists(d => d.bone != null)) return InstallResult.NoEyes;
-            var result = InstallInternal(avatar, eyes, opt);
+            var result = InstallInternal(avatar, eyes, opt, out var variant);
             if (!Succeeded(result)) return result;
 
             // Record how to run this install again (after the model is reimported).
             var marker = avatar.GetComponent<DocMeEyeInstall>();
-            marker.recipe = ToRecipe(avatar, eyes, opt);
+            marker.recipe = ToRecipe(avatar, eyes, opt, variant);
             marker.appliedAt = System.DateTime.UtcNow.Ticks;
             var paths = new List<string>();
             foreach (var h in marker.hiddenRenderers)
@@ -142,7 +153,7 @@ namespace DocMe.EyeInstaller
             return result;
         }
 
-        static DocMeEyeRecipe ToRecipe(GameObject avatar, List<EyeData> eyes, Options o)
+        static DocMeEyeRecipe ToRecipe(GameObject avatar, List<EyeData> eyes, Options o, Material variant)
         {
             var r = new DocMeEyeRecipe
             {
@@ -153,7 +164,7 @@ namespace DocMe.EyeInstaller
                 footprintScale = o.footprintScale, depthOffset = o.depthOffset, verticalOffset = o.verticalOffset,
                 horizontalOffset = o.horizontalOffset, rollOffset = o.rollOffset, evenEyeShapes = o.evenEyeShapes,
                 rollRightOffset = o.rollRightOffset, rollMode = o.rollMode, angleOut = o.angleOut, angleUp = o.angleUp,
-                reactToBlink = o.reactToBlink,
+                reactToBlink = o.reactToBlink, matchIris = o.matchIris, variant = variant,
             };
             if (o.eyeRenderers != null) r.eyeRenderers.AddRange(o.eyeRenderers);
             foreach (var d in eyes)
@@ -171,7 +182,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink,
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, variant = r.variant,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
@@ -217,7 +228,7 @@ namespace DocMe.EyeInstaller
             return lost;
         }
 
-        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt)
+        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt, out Material variant)
         {
             SafeEdit.Record(avatar, "Install DocMe Eyes");
 
@@ -231,6 +242,7 @@ namespace DocMe.EyeInstaller
 
             var sink = new Sink { marker = marker };
             Run(avatar, eyes, opt, sink);
+            variant = sink.variant;
             EditorUtility.SetDirty(avatar);
             AssetDatabase.SaveAssets();
 
@@ -257,7 +269,7 @@ namespace DocMe.EyeInstaller
             if (marker == null || opt == null) return;
 
             var eyes = DetectUnderInstall(avatar, marker);
-            if (marker.eyeRadius > 0f) foreach (var d in eyes) d.radiusWorld = marker.eyeRadius;
+            if (marker.eyeRadius > 0f) foreach (var d in eyes) if (d.iris == null) d.radiusWorld = marker.eyeRadius;
 
             const string undo = "Fine-tune DocMe Eyes";
             Undo.RecordObject(marker, undo);
@@ -301,8 +313,9 @@ namespace DocMe.EyeInstaller
                 if (hide != null) foreach (var e in hide.entries) Uncover(e.renderer, e.originalMesh);
                 foreach (var h in marker.hiddenRenderers) Uncover(h.renderer, h.originalMesh);
                 var eyes = EyeAvatarDetector.Detect(avatar, out _);
-                if (marker.createdEyes.Exists(c => !eyes.Exists(d => d.label == c.label))) AddPicks(avatar, eyes, null, marker.recipe.picks);
-                return eyes;
+                bool match = marker.recipe.matchIris;
+                if (match || marker.createdEyes.Exists(c => !eyes.Exists(d => d.label == c.label))) AddPicks(avatar, eyes, null, marker.recipe.picks);
+                return (match ? MatchIris(avatar, eyes, marker.recipe.material, marker.recipe.eyeRenderers) : null) ?? eyes;
             }
             finally
             {
@@ -325,11 +338,21 @@ namespace DocMe.EyeInstaller
             return preview;
         }
 
+        /// <summary>The eyes on the avatar's own irises, or null when there are none to match.</summary>
+        static List<EyeData> MatchIris(GameObject avatar, List<EyeData> eyes, Material material, List<SkinnedMeshRenderer> only)
+        {
+            var matched = IrisMatch.Find(avatar, eyes, only);
+            if (matched != null) foreach (var d in matched) d.iris.picture = EyeMaterial.Picture(material, d.iris.width);
+            return matched;
+        }
+
         public class EyePreview
         {
             public readonly List<DocMeEyeInstall.HiddenRenderer> hidden = new List<DocMeEyeInstall.HiddenRenderer>();
             public readonly List<GameObject> eyes = new List<GameObject>();
             public readonly List<Mesh> meshes = new List<Mesh>();
+            public bool matched;               // the eyes stand on the avatar's own irises
+            internal Material variant;
             public bool IsEmpty => hidden.Count == 0 && eyes.Count == 0;
 
             public void Restore()
@@ -346,6 +369,7 @@ namespace DocMe.EyeInstaller
                 }
                 foreach (var go in eyes) if (go != null) Object.DestroyImmediate(go);
                 foreach (var m in meshes) if (m != null) Object.DestroyImmediate(m);
+                if (variant != null) Object.DestroyImmediate(variant);
                 hidden.Clear(); eyes.Clear(); meshes.Clear();
             }
         }
@@ -361,6 +385,24 @@ namespace DocMe.EyeInstaller
             public SkinnedMeshRenderer face;   // the mesh that blinks, when the eyes are to react to it
             public int[] blinkShapes;
             public bool reacts;
+            public Material variant;
+
+            /// <summary>The material with the iris's shape. The creator's own one is never written: the avatar gets a
+            /// variant of it, which follows every other change made to it.</summary>
+            public Material Matched(Material material, Material earlier, IrisMatch iris)
+            {
+                if (!EyeMaterial.Changes(material, iris)) return material;
+                if (IsPreview)
+                {
+                    preview.variant = variant = new Material(material) { hideFlags = HideFlags.HideAndDontSave };
+                    EyeMaterial.Match(variant, iris);
+                    return variant;
+                }
+                variant = EyeVariant.For(material, earlier, marker.gameObject.name);
+                EyeMaterial.Match(variant, iris);
+                EditorUtility.SetDirty(variant);
+                return variant;
+            }
 
             public void Commit(Mesh work)
             {
@@ -381,6 +423,15 @@ namespace DocMe.EyeInstaller
             // The live preview shows where the eye lands; it does not blink.
             if (opt.reactToBlink && !sink.IsPreview) EyeBlink.TryFind(avatar, out sink.face, out sink.blinkShapes);
 
+            if (opt.matchIris && opt.material != null && MatchIris(avatar, eyes, opt.material, opt.eyeRenderers) is List<EyeData> matched)
+            {
+                eyes = matched;
+                opt = opt.Copy();
+                opt.material = sink.Matched(opt.material, opt.variant, eyes[0].iris);
+                if (sink.IsPreview) sink.preview.matched = true;
+                else sink.marker.matched = true;
+            }
+
             // Deform-with-face: re-shader the original geometry in place; no collapse, no quad.
             if (opt.deformWithFace) { ReshadeInPlace(avatar, eyes, opt, sink); return; }
 
@@ -395,6 +446,8 @@ namespace DocMe.EyeInstaller
             foreach (var d in eyes)
                 if (!opt.inSocket) placeDepth[d] = d.frontDepthWorld;
                 else if (!placeDepth.ContainsKey(d)) placeDepth[d] = d.frontDepthWorld * 0.5f;
+            if (opt.inSocket)
+                foreach (var d in eyes) if (d.iris != null) placeDepth[d] = IrisGap * EyeAvatarDetector.Scale(avatar);
 
             // Both eyes share one depth so they sit at the same plane (mirror symmetry).
             if (placeDepth.Count > 0)
@@ -476,7 +529,7 @@ namespace DocMe.EyeInstaller
             h.originalMaterials.CopyTo(h.modifiedMaterials, 0);
             h.modifiedMaterials[work.subMeshCount - 1] = opt.material;
             var rig = face.bones;
-            if (!System.Linq.Enumerable.SequenceEqual(rig, bones)) { h.originalBones = rig; h.modifiedBones = bones; }
+            if (!rig.SequenceEqual(bones)) { h.originalBones = rig; h.modifiedBones = bones; }
 
             face.sharedMesh = work;
             SetBones(face, h.modifiedBones);
@@ -518,7 +571,9 @@ namespace DocMe.EyeInstaller
 
             foreach (var d in eyes)
             {
-                if (d.HasSeed)
+                if (d.iris != null)
+                    foreach (var (smr, verts) in d.iris.parts) Add(smr, d, verts);
+                else if (d.HasSeed)
                 {
                     // Precise: flood every clicked island. Size from the biggest (the iris).
                     float irisRadius = 0f; int biggest = -1;
@@ -603,6 +658,13 @@ namespace DocMe.EyeInstaller
                 var extras = new List<List<int>>();
                 foreach (var part in parts)
                 {
+                    var own = part.Key.iris;
+                    if (own != null)
+                    {
+                        if (own.renderer == smr) { canvas.Add((part.Key, own.iris)); canvasVerts.UnionWith(own.iris); sink.found.Add(part.Key.label); }
+                        extras.AddRange(own.parts.Where(p => p.renderer == smr && !p.verts.SequenceEqual(own.iris)).Select(p => p.verts));
+                        continue;
+                    }
                     var islands = MeshIslands.SplitIslands(smr, new List<int>(part.Value));
                     if (islands.Count == 0) continue;
                     canvas.Add((part.Key, islands[0]));
@@ -611,6 +673,7 @@ namespace DocMe.EyeInstaller
                     for (int i = 1; i < islands.Count; i++) extras.Add(islands[i]);
                 }
                 extras.RemoveAll(isl => isl.Exists(canvasVerts.Contains));
+                if (canvas.Count == 0) { CollapseRenderer(smr, kv.Value, sink, opt, head); continue; }
 
                 // Evening rewrites every blendshape on the mesh (seconds on a face with hundreds of shapes);
                 // the preview only has to show where the eye lands.
@@ -768,8 +831,9 @@ namespace DocMe.EyeInstaller
             float parentScale = t.parent != null ? Mathf.Abs(t.parent.lossyScale.x) : 1f;
             float extW = Mathf.Max(bs[wAxis], 1e-4f);
             float extH = Mathf.Max(bs[hAxis], 1e-4f);
-            float sW = Mathf.Max(d.radiusWorld * 2f * opt.widthFactor,  1e-4f) / extW / Mathf.Max(parentScale, 1e-6f);
-            float sH = Mathf.Max(d.radiusWorld * 2f * opt.heightFactor, 1e-4f) / extH / Mathf.Max(parentScale, 1e-6f);
+            float size = d.radiusWorld * 2f * (d.iris != null ? d.iris.picture / OwnSize : 1f);
+            float sW = Mathf.Max(size * opt.widthFactor,  1e-4f) / extW / Mathf.Max(parentScale, 1e-6f);
+            float sH = Mathf.Max(size * opt.heightFactor, 1e-4f) / extH / Mathf.Max(parentScale, 1e-6f);
 
             var ls = Vector3.one;
             ls[wAxis] = sW; ls[hAxis] = sH; ls[flat] = (sW + sH) * 0.5f;
@@ -881,14 +945,15 @@ namespace DocMe.EyeInstaller
             Vector3 outward = Vector3.ProjectOnPlane(d.outwardWorld, fwd).normalized;
             if (outward.sqrMagnitude < 1e-4f) outward = Vector3.Cross(upRef, fwd).normalized;
 
-            if (Mathf.Abs(opt.angleOut) > 1e-4f)
+            float turnOut = opt.angleOut + (d.iris != null ? d.iris.turnOut : 0f), turnUp = opt.angleUp + (d.iris != null ? d.iris.turnUp : 0f);
+            if (Mathf.Abs(turnOut) > 1e-4f)
             {
-                float a = opt.angleOut * Mathf.Deg2Rad;
+                float a = turnOut * Mathf.Deg2Rad;
                 fwd = (fwd * Mathf.Cos(a) + outward * Mathf.Sin(a)).normalized;
             }
-            if (Mathf.Abs(opt.angleUp) > 1e-4f)
+            if (Mathf.Abs(turnUp) > 1e-4f)
             {
-                float b = opt.angleUp * Mathf.Deg2Rad;
+                float b = turnUp * Mathf.Deg2Rad;
                 fwd = (fwd * Mathf.Cos(b) + upRef * Mathf.Sin(b)).normalized;
             }
             up = Vector3.ProjectOnPlane(Vector3.up, fwd).normalized;

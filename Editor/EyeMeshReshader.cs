@@ -115,6 +115,7 @@ namespace DocMe.EyeInstaller
                 Vector3 cen = Vector3.zero;
                 foreach (int i in vlist) cen += world[i];
                 cen /= vlist.Count;
+                if (eye.iris != null) cen = eye.centerWorld;
 
                 float r = 1e-4f;
                 foreach (int i in vlist)
@@ -124,7 +125,13 @@ namespace DocMe.EyeInstaller
                     r = Mathf.Max(r, Mathf.Sqrt(u * u + v * v));
                     irisFwd[i] = fwd;
                 }
-                float diam = 2f * r;
+                float diam = 2f * r, wide = widthFactor, tall = heightFactor;
+                if (eye.iris != null)
+                {
+                    float rim = EyeMaterial.Rim(opt.material);
+                    wide *= rim / EyeInstallerCore.OwnSize; tall *= rim / EyeInstallerCore.OwnSize;
+                    diam = 2f * eye.radiusWorld * eye.iris.picture / rim;
+                }
                 var group = new EyeGroup { verts = vlist, right = right, up = up, fwd = fwd };
                 groups.Add(group);
 
@@ -133,12 +140,12 @@ namespace DocMe.EyeInstaller
                     Vector3 rel = world[i] - cen;
                     float u = Vector3.Dot(rel, right), v = Vector3.Dot(rel, up), depth = Vector3.Dot(rel, fwd);
 
-                    // UV from the UNSCALED in-plane coords, so the iris always fills [0,1].
+                    // UV from the UNSCALED in-plane coords, so the iris always fills [0,1], or its share of a matched picture.
                     uvs[i] = new Vector2(u / diam + 0.5f, v / diam + 0.5f);
 
                     // Flatten (drop depth) + scale, in WORLD, then map back to bind-local.
                     float keepDepth = flatten ? 0f : depth;
-                    Vector3 flatWorld = cen + right * (u * widthFactor) + up * (v * heightFactor) + fwd * keepDepth
+                    Vector3 flatWorld = cen + right * (u * wide) + up * (v * tall) + fwd * keepDepth
                                       + fwd * depthOffset + up * verticalOffset + eye.outwardWorld * horizontalOffset;
 
                     if (canRebind)

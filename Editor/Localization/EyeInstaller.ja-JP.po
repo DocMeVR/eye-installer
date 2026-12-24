@@ -220,6 +220,22 @@ msgstr "アバターの目をそのまま使う"
 msgid "look.mode.reuse.about"
 msgstr "元の目の面に新しいシェーダーを当てます。まばたきや表情に合わせて動きます。元の目が平らな場合に向いています。"
 
+#. en: Match the avatar's iris
+msgid "look.matchIris"
+msgstr "アバターの虹彩に合わせる"
+
+#. en: The new eye takes the size, shape and angle of the avatar's own iris. The settings below come on top.
+msgid "look.matchIris.tip"
+msgstr "新しい目がアバターの虹彩の大きさ、形、角度を引き継ぎます。下の設定はその上に加わります。"
+
+#. en: This avatar has no iris the eye can copy, so the eye is round.
+msgid "look.matchIris.none"
+msgstr "このアバターには形を写せる虹彩がないので、目は丸くなります。"
+
+#. en: This eye is always round. It only takes the size, place and angle.
+msgid "look.matchIris.round"
+msgstr "この目はいつも丸い形です。大きさ、位置、角度だけ合わせます。"
+
 #. en: Size
 msgid "look.size"
 msgstr "サイズ"
@@ -543,6 +559,10 @@ msgstr "⚠ 左目のクリックがこのアバター外（'{0}'）にありま
 #. en: ⚠ A right eye click landed on '{0}', not on this avatar. Use auto again and re-click.
 msgid "notice.clickElsewhere.right"
 msgstr "⚠ 右目のクリックがこのアバター外（'{0}'）にあります。自動検出に戻してから選び直してください。"
+
+#. en: The eyes have the shape of the avatar's iris.
+msgid "report.matched"
+msgstr "目はアバターの虹彩と同じ形です。"
 
 #. en: Placed {0} eye objects.
 msgid "report.placed"
