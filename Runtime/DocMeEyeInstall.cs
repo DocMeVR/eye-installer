@@ -22,6 +22,7 @@ namespace DocMe.EyeInstaller
             public Material[] originalMaterials; // reshade mode
             public Material[] modifiedMaterials; // reshade mode (show/hide preview)
             public bool joined;                  // the placed eyes are the last submesh of this mesh (reshaded is set too)
+            public bool socket;                  // an eye socket is part of this mesh
             public Transform[] originalBones;    // empty unless an eye bone had to be added
             public Transform[] modifiedBones;
             public string sourcePath;            // model file the original mesh comes from
@@ -48,7 +49,7 @@ namespace DocMe.EyeInstaller
         public float eyeRadius = 0f; // unified iris radius measured at install (for consistent re-fit)
 
         public bool matched;         // the eyes stand on the avatar's own irises
-        public bool eyeballs;        // they could not: the irises are painted on eyeballs
+        public bool eyeballs;        // the irises are painted on eyeballs, so that takes sockets
 
         public DocMeEyeRecipe recipe = new DocMeEyeRecipe();
         public long appliedAt;       // ticks; orders re-apply against the hide tool

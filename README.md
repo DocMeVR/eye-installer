@@ -33,9 +33,18 @@ With **Match the avatar's iris** on, the new eye takes the size, shape and angle
 
 **Roundness** goes from the shape of the iris at 0 to a circle at 1, for an iris that looks stretched with the new eye in it.
 
-Some avatars have their irises painted on eyeballs. There the new eye needs an eye socket behind the lids, which most of these avatars don't have, so the window warns you.
-
 Turn it off to get the round eye of older versions. Avatars you installed before keep the eyes they have.
+
+### Building an eye socket (experimental)
+
+Some avatars have their irises painted on eyeballs. A flat eye needs a hollow behind the lids there, so the window warns you and offers **Build an eye socket (experimental)**. Each eyeball then folds away, a white socket that hangs on the lids takes its place, and the new eye sits where the iris was painted. The lids still close over it, and it stays inside when the eyes look around.
+
+The installer finds the edge of the lids by itself. If the white starts too far in or too far out, move **Lid edge** and watch the yellow line in the Scene view. **Auto** goes back to the edge it found.
+
+Check blinks and expressions before you upload. Two things to know:
+
+- Shapes that change the iris or pupil on the old eyeball no longer show, because the eyeball is gone.
+- The skin behind the lids has to end in an open edge. If it is closed, the window says so and there is no socket.
 
 ### Moving the pupil
 

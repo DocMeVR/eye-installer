@@ -35,7 +35,7 @@ namespace DocMe.EyeInstaller
             foreach (var h in marker.hiddenRenderers)
             {
                 if (h.renderer == null) continue;
-                if (!h.reshaded && !string.IsNullOrEmpty(h.blendShapeName))
+                if (!h.reshaded && !h.socket && !string.IsNullOrEmpty(h.blendShapeName))
                 {
                     EyeInstallerCore.SetShape(h.renderer, h.blendShapeName, 0f);   // keeps hidden parts hidden
                     shown.Add(new Shown { renderer = h.renderer });

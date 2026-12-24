@@ -15,12 +15,12 @@ namespace DocMe.EyeInstaller.Tests
     {
         const string E = "DocMe.EyeInstaller.", H = "DocMe.IslandHide.";
         static readonly string[] Strings = { E + "material", E + "eyeMesh", E + "avatar", E + "loadedInstall" };
-        static readonly string[] Ints = { E + "evenEyeShapes", E + "rollMode" };
+        static readonly string[] Ints = { E + "evenEyeShapes", E + "rollMode", E + "socketRing" };
         static readonly string[] Floats = { E + "widthFactor", E + "heightFactor", E + "depthOffset", E + "verticalOffset", E + "horizontalOffset",
                                             E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp",
                                             E + "pupilIn", E + "pupilUp", E + "roundness" };
         static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "deformWithFace", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
-                                           E + "dropBackFaces", E + "reactToBlink", E + "matchIris", E + "matchChoice", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
+                                           E + "dropBackFaces", E + "reactToBlink", E + "matchIris", E + "matchChoice", E + "socket", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
 
         readonly List<System.Action> restore = new List<System.Action>();
         TestAvatar a;
@@ -209,7 +209,7 @@ namespace DocMe.EyeInstaller.Tests
             a.eye.SetOverrideTag(EyeBlink.ShaderTag, "1");
             window.LoadPreset(Preset(p =>
             {
-                p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true; p.matchIris = true; p.roundness = 0.4f;
+                p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true; p.matchIris = true; p.roundness = 0.4f; p.socket = true; p.socketRing = 3;
                 p.rollMode = EyeInstallerCore.RollSame; p.rollOffset = 15f; p.pupil = new Vector2(0.1f, -0.05f);
             }));
 
@@ -221,6 +221,8 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(opt.reactToBlink);
             Assert.IsTrue(opt.matchIris);
             Assert.AreEqual(0.4f, opt.roundness);
+            Assert.IsTrue(opt.socket);
+            Assert.AreEqual(3, opt.socketRing);
             Assert.AreEqual(new Vector2(0.1f, -0.05f), opt.pupil);
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "L" }, opt));
             Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "R" }, opt), "older versions rolled both the same way");
@@ -231,21 +233,30 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(opt.sinkIntoHead && opt.dropBackFaces);
             Assert.AreEqual(Vector2.zero, opt.pupil);
             Assert.AreEqual(0f, opt.roundness);
+            Assert.IsFalse(opt.socket);
+            Assert.AreEqual(0, opt.socketRing);
             Assert.AreEqual(EyeInstallerCore.RollMirror, opt.rollMode);
         }
 
         [Test]
-        public void TheRoundnessStaysWithItsAvatar()
+        public void TheRoundnessAndTheSocketStayWithTheirAvatar()
         {
             var options = a.Options();
-            options.matchIris = true; options.roundness = 0.7f;
+            options.matchIris = true; options.roundness = 0.7f; options.socket = true; options.socketRing = 4;
             EyeInstallerCore.Install(a.root, a.Detect(), options);
+            void Has(float roundness, bool socket, int ring)
+            {
+                var now = window.BuildOptions();
+                Assert.AreEqual(roundness, now.roundness);
+                Assert.AreEqual(socket, now.socket);
+                Assert.AreEqual(ring, now.socketRing);
+            }
             window.ChangeAvatar(a.root);
-            Assert.AreEqual(0.7f, window.BuildOptions().roundness);
+            Has(0.7f, true, 4);
             window.ChangeAvatar(null);
-            Assert.AreEqual(0f, window.BuildOptions().roundness);
+            Has(0f, false, 0);
             window.ChangeAvatar(a.root);
-            Assert.AreEqual(0.7f, window.BuildOptions().roundness);
+            Has(0.7f, true, 4);
         }
 
         [Test]

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using DocMe.HideIslands;
 using HideL = DocMe.HideIslands.L;
@@ -31,6 +32,9 @@ namespace DocMe.EyeInstaller
         bool reactToBlink = false;
         bool matchIris = true;
         float roundness = 0f;
+        bool socket = false;             // an eye socket in place of painted eyeballs
+        int socketRing = 0;              // the lid edge the creator chose, 0 = found
+        double edgeShownUntil;           // the Scene view draws the lid edge until then
         System.Action unmatched;         // puts size, place and angle back to what they were before the tick
         bool lockAspect = true;
         float widthFactor = 1.3f;
@@ -247,6 +251,8 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetBool(PK + "reactToBlink", reactToBlink);
             EditorPrefs.SetBool(PK + "matchIris", matchIris);
             EditorPrefs.SetFloat(PK + "roundness", roundness);
+            EditorPrefs.SetBool(PK + "socket", socket);
+            EditorPrefs.SetInt(PK + "socketRing", socketRing);
             EditorPrefs.SetBool(PK + "lockAspect", lockAspect);
             EditorPrefs.SetBool(PK + "preview", previewOn);
             EditorPrefs.SetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
@@ -293,6 +299,8 @@ namespace DocMe.EyeInstaller
             angleOut         = EditorPrefs.GetFloat(PK + "angleOut", angleOut);
             angleUp          = EditorPrefs.GetFloat(PK + "angleUp", angleUp);
             roundness        = EditorPrefs.GetFloat(PK + "roundness", roundness);
+            socket           = EditorPrefs.GetBool(PK + "socket", socket);
+            socketRing       = EditorPrefs.GetInt(PK + "socketRing", socketRing);
             pupil            = new Vector2(EditorPrefs.GetFloat(PK + "pupilIn", 0f), EditorPrefs.GetFloat(PK + "pupilUp", 0f));
             if (EditorPrefs.HasKey(PK + "matchIris")) matchIris = EditorPrefs.GetBool(PK + "matchIris");
             else
@@ -580,7 +588,7 @@ namespace DocMe.EyeInstaller
             if (next != avatar)
             {
                 eyeRenderer = null;
-                roundness = 0f;   // chosen for one avatar's iris
+                roundness = 0f; socket = false; socketRing = 0;   // chosen for one avatar's eyes
                 EditorPrefs.DeleteKey(PK + "loadedInstall");   // coming back to an avatar loads its own settings again
             }
             avatar = next;
@@ -629,7 +637,7 @@ namespace DocMe.EyeInstaller
             rollOffset = r.rollOffset; rollRightOffset = r.rollRightOffset; angleOut = r.angleOut; angleUp = r.angleUp;
             rollMode = r.rollMode;
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
-            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink; matchIris = r.matchIris; roundness = r.roundness;
+            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink; matchIris = r.matchIris; roundness = r.roundness; socket = r.socket; socketRing = r.socketRing;
             pupil = EyeMaterial.PupilOf(r.variant);
             eyeRenderer = pinned;
             SaveSettings();
@@ -857,11 +865,36 @@ namespace DocMe.EyeInstaller
             if (match != matchIris) { MatchIris(match); EditorPrefs.SetBool(PK + "matchChoice", match); }
             Mark("match");
             if (!matchIris) return;
-            if (preview != null && !previewDirty && !preview.IsEmpty && !preview.matched)
-                GUILayout.Label(L.Text(preview.eyeballs ? "look.matchIris.eyeballs" : "look.matchIris.none"), preview.eyeballs ? _warn : _hint);
+            bool built = preview != null && !previewDirty && !preview.IsEmpty;
+            if (HasEyeballs()) DrawSocketChoice(built);
+            else if (built && !preview.matched) GUILayout.Label(L.Text("look.matchIris.none"), _hint);
             else if (EyeMaterial.TakesShape(material)) roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
             else if (material != null) GUILayout.Label(L.Text("look.matchIris.round"), _hint);
         }
+
+        bool HasEyeballs() => preview != null ? preview.eyeballs : socket || (Installed() != null && Installed().eyeballs);
+
+        void DrawSocketChoice(bool built)
+        {
+            if (!socket) GUILayout.Label(L.Text("look.matchIris.eyeballs"), _warn);
+            bool on = EditorGUILayout.ToggleLeft(GC("look.socket"), socket);
+            if (on != socket) { socket = on; ShowEdge(); }
+            if (!socket) return;
+            if (built && !preview.matched) { GUILayout.Label(L.Text("look.socket.none"), _warn); return; }
+
+            var found = preview != null && preview.sockets.Count > 0 ? preview.sockets[0] : null;
+            if (found != null)
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    int now = socketRing > 0 ? socketRing : found.ring, ring = EditorGUILayout.IntSlider(GC("look.socket.edge"), now, 1, found.rings);
+                    if (ring != now) { socketRing = ring; ShowEdge(); }
+                    using (new EditorGUI.DisabledScope(socketRing == 0))
+                        if (GUILayout.Button(GC("look.socket.auto"), GUILayout.Width(48))) { socketRing = 0; ShowEdge(); }
+                }
+            if (EyeMaterial.TakesShape(material)) roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
+        }
+
+        void ShowEdge() => edgeShownUntil = EditorApplication.timeSinceStartup + 6.0;
 
         // A matched eye reads 1 at the size of the avatar's own iris.
         void DrawSize()
@@ -1187,6 +1220,8 @@ namespace DocMe.EyeInstaller
             reactToBlink = reactToBlink && EyeBlink.Supports(material),
             matchIris = matchIris,
             roundness = roundness,
+            socket = socket,
+            socketRing = socketRing,
             variant = Installed() != null ? Installed().recipe.variant : null,
             widthFactor = widthFactor,
             heightFactor = heightFactor,
@@ -1240,7 +1275,8 @@ namespace DocMe.EyeInstaller
                 int eyeTris = h.reshaded && h.modifiedMesh ? Triangles(h.modifiedMesh, h.modifiedMesh.subMeshCount - 1, 1) : 0;
                 int before = h.originalMesh ? Triangles(h.originalMesh, 0, own) : 0;
                 int after = h.modifiedMesh ? Triangles(h.modifiedMesh, 0, own) + eyeTris : 0;
-                sb.AppendLine(h.joined ? L.Text("report.joined", where)
+                if (h.socket) sb.AppendLine(L.Text("report.socket", where));
+                if (h.joined || !h.socket) sb.AppendLine(h.joined ? L.Text("report.joined", where)
                     : h.reshaded ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
                 if (!h.renderer.gameObject.activeInHierarchy)
@@ -1249,7 +1285,7 @@ namespace DocMe.EyeInstaller
                     DocMeHelp.Note("report.meshHidden", L.Text("notice.meshHidden", h.renderer.name));
                 }
             }
-            if (marker.recipe.matchIris) sb.AppendLine(L.Text(marker.matched ? "report.matched" : marker.eyeballs ? "look.matchIris.eyeballs" : "look.matchIris.none"));
+            if (marker.recipe.matchIris) sb.AppendLine(L.Text(marker.matched ? "report.matched" : !marker.eyeballs ? "look.matchIris.none" : marker.recipe.socket ? "look.socket.none" : "look.matchIris.eyeballs"));
             if (marker.createdEyes.Count > 0)
                 sb.AppendLine(L.Count(marker.createdEyes.Count, "report.placed", marker.createdEyes.Count));
             return sb.ToString().TrimEnd();
@@ -1279,7 +1315,7 @@ namespace DocMe.EyeInstaller
         {
             var marker = Installed();
             deformWithFace = marker.appliedAt == 0 || marker.recipe.deformWithFace;
-            if (marker.appliedAt != 0) { reactToBlink = marker.recipe.reactToBlink; matchIris = marker.recipe.matchIris; roundness = marker.recipe.roundness; }
+            if (marker.appliedAt != 0) { reactToBlink = marker.recipe.reactToBlink; matchIris = marker.recipe.matchIris; roundness = marker.recipe.roundness; socket = marker.recipe.socket; socketRing = marker.recipe.socketRing; }
             Install();
         }
 
@@ -1303,7 +1339,7 @@ namespace DocMe.EyeInstaller
             material = p.material; eyeMesh = p.eyeMesh;
             hideOriginal = p.hideOriginal; inSocket = p.inSocket;
             deformWithFace = p.deformWithFace; flattenEye = p.flattenEye; reactToBlink = p.reactToBlink;
-            matchIris = p.matchIris; roundness = p.roundness;
+            matchIris = p.matchIris; roundness = p.roundness; socket = p.socket; socketRing = p.socketRing;
             deleteOriginal = p.deleteOriginal; sinkIntoHead = p.sinkIntoHead;
             dropBackFaces = p.dropBackFaces; evenEyeShapes = p.evenEyeShapes;
             lockAspect = p.lockAspect;
@@ -1323,7 +1359,7 @@ namespace DocMe.EyeInstaller
             p.material = material; p.eyeMesh = eyeMesh;
             p.hideOriginal = hideOriginal; p.inSocket = inSocket;
             p.deformWithFace = deformWithFace; p.flattenEye = flattenEye; p.reactToBlink = reactToBlink;
-            p.matchIris = matchIris; p.roundness = roundness;
+            p.matchIris = matchIris; p.roundness = roundness; p.socket = socket; p.socketRing = socketRing;
             p.deleteOriginal = deleteOriginal; p.sinkIntoHead = sinkIntoHead;
             p.dropBackFaces = dropBackFaces; p.evenEyeShapes = evenEyeShapes;
             p.lockAspect = lockAspect;
@@ -1378,6 +1414,13 @@ namespace DocMe.EyeInstaller
                     foreach (var seed in kv.Value)
                         Handles.SphereHandleCap(0, seed.point, Quaternion.identity, HandleUtility.GetHandleSize(seed.point) * 0.05f, EventType.Repaint);
                 }
+
+            if (page == Page.Look && preview != null && preview.sockets.Count > 0 && EditorApplication.timeSinceStartup < edgeShownUntil)
+            {
+                Handles.color = new Color(1f, 0.85f, 0.2f);
+                foreach (var s in preview.sockets) Handles.DrawAAPolyLine(4f, s.edge.Append(s.edge[0]).ToArray());
+                sv.Repaint();   // the line goes away by itself
+            }
 
             if (page == Page.Done && Event.current.type == EventType.Repaint)
             {

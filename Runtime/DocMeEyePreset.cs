@@ -17,6 +17,8 @@ namespace DocMe.EyeInstaller
         public bool reactToBlink = false;
         public bool matchIris = false;   // off for presets saved before it existed
         public float roundness = 0f;     // 0 = the iris's own shape, 1 = a circle
+        public bool socket = false;      // an eye socket in place of painted eyeballs
+        public int socketRing = 0;       // 0 = the edge of the lids is found
         public bool deleteOriginal = false;
         public bool sinkIntoHead = true;
         public bool dropBackFaces = true;

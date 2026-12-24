@@ -248,9 +248,37 @@ msgstr "新しい目がアバターの虹彩の大きさ、形、角度を引き
 msgid "look.matchIris.none"
 msgstr "このアバターには形を写せる虹彩がないので、目は丸くなります。"
 
-#. en: This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids, so it won't fit well here.
+#. en: This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids to fit.
 msgid "look.matchIris.eyeballs"
-msgstr "このアバターの虹彩は眼球に描かれています。新しい目にはまぶたの奥に眼窩が必要なので、このままではうまく収まりません。"
+msgstr "このアバターの虹彩は眼球に描かれています。新しい目を収めるには、まぶたの奥に眼窩が必要です。"
+
+#. en: Build an eye socket (experimental)
+msgid "look.socket"
+msgstr "眼窩を作る（実験的）"
+
+#. en: Swaps each eyeball for a white socket behind the lids, and the new eye sits in it.
+msgid "look.socket.tip"
+msgstr "眼球をまぶたの奥の白い眼窩に置き換え、そこに新しい目を収めます。"
+
+#. en: The skin behind these lids has no open edge, so there is nothing to attach a socket to.
+msgid "look.socket.none"
+msgstr "まぶたの奥の肌に開いた縁がないため、眼窩をつなげられません。"
+
+#. en: Lid edge
+msgid "look.socket.edge"
+msgstr "まぶたの縁"
+
+#. en: Where the lids end and the white of the eye begins, counted from inside. A yellow line shows it in the Scene view.
+msgid "look.socket.edge.tip"
+msgstr "まぶたが終わって白目が始まる位置を、内側から数えた番号です。シーンビューに黄色い線で表示されます。"
+
+#. en: Auto
+msgid "look.socket.auto"
+msgstr "自動"
+
+#. en: Finds the lid edge again.
+msgid "look.socket.auto.tip"
+msgstr "まぶたの縁を自動で探し直します。"
 
 #. en: Roundness
 msgid "look.roundness"
@@ -603,6 +631,10 @@ msgstr "⚠ 左目のクリックがこのアバター外（'{0}'）にありま
 #. en: ⚠ A right eye click landed on '{0}', not on this avatar. Use auto again and re-click.
 msgid "notice.clickElsewhere.right"
 msgstr "⚠ 右目のクリックがこのアバター外（'{0}'）にあります。自動検出に戻してから選び直してください。"
+
+#. en: Changed '{0}': eye sockets in place of the eyeballs.
+msgid "report.socket"
+msgstr "「{0}」を変更しました。眼球の代わりに眼窩が入っています。"
 
 #. en: The eyes have the shape of the avatar's iris.
 msgid "report.matched"

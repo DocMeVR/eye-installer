@@ -12,6 +12,7 @@ namespace DocMe.EyeInstaller
         public float turnOut, turnUp;       // how the iris is turned from the avatar's forward, in degrees
         public float picture = 2f;          // width of the eye's picture over the height of the iris, see EyeMaterial.Picture
         public Material painted;            // what draws the iris
+        internal SocketPlan socket;         // for an iris painted on an eyeball: what takes the ball's place
 
         public SkinnedMeshRenderer renderer;
         public List<int> iris;
@@ -22,8 +23,9 @@ namespace DocMe.EyeInstaller
 
         /// <summary>Copies of the eyes that stand on the avatar's irises, or null when one of them has none that can be
         /// matched. An eye with clicks takes the clicked part.</summary>
-        /// <param name="eyeballs">there is no match because the irises are painted on eyeballs</param>
-        public static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only, out bool eyeballs)
+        /// <param name="eyeballs">the irises are painted on eyeballs, so there is no match without a socket</param>
+        /// <param name="socket">the ring of skin for <see cref="SocketPlan.Find"/>; null builds no sockets</param>
+        internal static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only, out bool eyeballs, int? socket = null, float size = 1f)
         {
             eyeballs = false;
             var root = avatar.transform;
@@ -45,17 +47,13 @@ namespace DocMe.EyeInstaller
                 Vector3 middle = At(d);
                 var near = meshes.SelectMany(m => m.Near(d, middle, apart)).ToList();
                 var fit = EyeIris.Find(near, Vector3.zero, apart, d.HasSeed ? Clicked(near, d) : null);
-                if (fit == null) { eyeballs = near.Any(p => EyeIris.IsBall(p, apart)); return null; }
-
-                var eye = d.Copy();
-                eye.centerWorld = middle + d.outwardWorld * fit.centre.x + d.upWorld * fit.centre.y + d.forwardWorld * fit.centre.z;
-                eye.radiusWorld = fit.halfHeight;
-                eye.frontDepthWorld = d.frontDepthWorld - Vector3.Dot(eye.centerWorld - d.centerWorld, d.forwardWorld);
-                eye.iris = new IrisMatch
+                if (fit == null)
                 {
-                    width = fit.width, taper = fit.taper, painted = fit.piece.material, renderer = fit.piece.renderer, iris = fit.piece.vertices.ToList(),
-                    turnOut = Mathf.Atan2(fit.normal.x, fit.normal.z) * Mathf.Rad2Deg, turnUp = Mathf.Asin(Mathf.Clamp(fit.normal.y, -1f, 1f)) * Mathf.Rad2Deg,
-                };
+                    eyeballs = near.Any(p => EyeIris.IsBall(p, apart));
+                    return eyeballs && socket != null ? SocketPlan.Find(avatar, eyes, meshes, apart, socket.Value, size) : null;
+                }
+
+                var eye = On(d, middle, fit);
                 foreach (var piece in d.HasSeed ? Clicked(near, d) : near.Where(p => EyeIris.Replaces(p, fit)))
                     eye.iris.parts.Add((piece.renderer, piece.vertices.ToList()));
                 found.Add((eye, fit));
@@ -65,7 +63,22 @@ namespace DocMe.EyeInstaller
             return found.ConvertAll(f => f.eye);
         }
 
-        static bool MakePair(GameObject avatar, EyeData a, EyeData b)
+        /// <summary>A copy of an eye that stands on a measured iris.</summary>
+        internal static EyeData On(EyeData d, Vector3 middle, IrisFit fit)
+        {
+            var eye = d.Copy();
+            eye.centerWorld = middle + d.outwardWorld * fit.centre.x + d.upWorld * fit.centre.y + d.forwardWorld * fit.centre.z;
+            eye.radiusWorld = fit.halfHeight;
+            eye.frontDepthWorld = d.frontDepthWorld - Vector3.Dot(eye.centerWorld - d.centerWorld, d.forwardWorld);
+            eye.iris = new IrisMatch
+            {
+                width = fit.width, taper = fit.taper, painted = fit.piece.material, renderer = fit.piece.renderer, iris = fit.piece.vertices.ToList(),
+                turnOut = Mathf.Atan2(fit.normal.x, fit.normal.z) * Mathf.Rad2Deg, turnUp = Mathf.Asin(Mathf.Clamp(fit.normal.y, -1f, 1f)) * Mathf.Rad2Deg,
+            };
+            return eye;
+        }
+
+        internal static bool MakePair(GameObject avatar, EyeData a, EyeData b)
         {
             if (Mathf.Abs(a.radiusWorld - b.radiusWorld) > MaxDifference * Mathf.Max(a.radiusWorld, b.radiusWorld)) return false;
             if (Mathf.Abs(a.iris.width - b.iris.width) > MaxDifference) return false;
@@ -96,10 +109,11 @@ namespace DocMe.EyeInstaller
         }
 
         /// <summary>The connected pieces of one mesh in its current pose.</summary>
-        sealed class BakedPieces
+        internal sealed class BakedPieces
         {
             SkinnedMeshRenderer smr;
             Vector3[] world, normals;
+            int[] strongest;
             readonly Dictionary<int, List<int>> vertices = new Dictionary<int, List<int>>(), triangles = new Dictionary<int, List<int>>();
             readonly Dictionary<int, Material> material = new Dictionary<int, Material>();
 
@@ -158,8 +172,7 @@ namespace DocMe.EyeInstaller
                 {
                     var own = pair.Value;
                     if (!own.Any(i => IsNear(world[i] - middle, d, apart))) continue;
-                    Vector3 Axes(Vector3 v) => new Vector3(Vector3.Dot(v, d.outwardWorld), Vector3.Dot(v, d.upWorld), Vector3.Dot(v, d.forwardWorld));
-                    var points = own.Select(i => Axes(world[i] - middle)).ToArray();
+                    var points = own.Select(i => Axes(world[i] - middle, d)).ToArray();
                     EyeIris.Bounds(points, out var low, out var high);
                     if (Mathf.Max(high.x - low.x, high.y - low.y) > apart * 1.3f) continue;
 
@@ -174,6 +187,82 @@ namespace DocMe.EyeInstaller
                         facing = own.Select(i => i < normals.Length ? Vector3.Dot(rotation * normals[i], d.forwardWorld) : 0f).ToArray(),
                     };
                 }
+            }
+
+            static Vector3 Axes(Vector3 v, EyeData d) => new Vector3(Vector3.Dot(v, d.outwardWorld), Vector3.Dot(v, d.upWorld), Vector3.Dot(v, d.forwardWorld));
+
+            public SkinnedMeshRenderer Renderer => smr;
+
+            public int[] Strongest => strongest ?? (strongest = SocketPlan.Strongest(smr.sharedMesh));
+
+            /// <summary>The part of a piece whose vertices pass, or null when that leaves no surface.</summary>
+            public IrisPiece Only(IrisPiece piece, System.Func<int, bool> passes)
+            {
+                var kept = Enumerable.Range(0, piece.vertices.Length).Where(i => passes(piece.vertices[i])).ToList();
+                var place = new Dictionary<int, int>();
+                foreach (int i in kept) place[i] = place.Count;
+                var t = new List<int>();
+                for (int k = 0; k + 2 < piece.triangles.Length; k += 3)
+                    if (place.TryGetValue(piece.triangles[k], out int a) && place.TryGetValue(piece.triangles[k + 1], out int b) && place.TryGetValue(piece.triangles[k + 2], out int c))
+                        t.AddRange(new[] { a, b, c });
+                return t.Count == 0 ? null : new IrisPiece
+                {
+                    renderer = smr, material = piece.material, drawn = piece.drawn, triangles = t.ToArray(),
+                    vertices = kept.Select(i => piece.vertices[i]).ToArray(), points = kept.Select(i => piece.points[i]).ToArray(), facing = kept.Select(i => piece.facing[i]).ToArray(),
+                };
+            }
+
+            /// <summary>The material most triangles between these vertices have, and the vertices' place in its picture.</summary>
+            public Material Paint(int[] of, out Vector2[] uv)
+            {
+                var mesh = smr.sharedMesh;
+                var all = mesh.uv;
+                uv = of.Select(i => i < all.Length ? all[i] : Vector2.zero).ToArray();
+                var own = new HashSet<int>(of);
+                var materials = smr.sharedMaterials;
+                Material best = null;
+                int most = 0;
+                for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
+                {
+                    if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    int count = mesh.GetTriangles(s).Count(own.Contains);
+                    if (count > most) { most = count; best = materials[s]; }
+                }
+                return best;
+            }
+
+            /// <summary>The surface round an eye bone without the vertices that are <paramref name="not"/> skin, or null.
+            /// <paramref name="of"/> says which vertices of the mesh its points are.</summary>
+            public SocketSkin Skin(EyeData d, float reach, System.Func<int, bool> not, out int[] of)
+            {
+                Vector3 bone = d.bone.position;
+                var place = new Dictionary<int, int>();
+                var t = new List<int>();
+                var mesh = smr.sharedMesh;
+                bool Near(int i) => (world[i] - bone).sqrMagnitude < reach * reach;
+                for (int s = 0; s < mesh.subMeshCount; s++)
+                {
+                    if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    var own = mesh.GetTriangles(s);
+                    for (int k = 0; k + 2 < own.Length; k += 3)
+                    {
+                        int a = own[k], b = own[k + 1], c = own[k + 2];
+                        if (!Near(a) && !Near(b) && !Near(c) || not(a) || not(b) || not(c)) continue;
+                        foreach (int i in new[] { a, b, c })
+                        {
+                            if (!place.TryGetValue(i, out int at)) place[i] = at = place.Count;
+                            t.Add(at);
+                        }
+                    }
+                }
+                of = place.Keys.ToArray();
+                if (t.Count == 0) return null;
+                var rotation = smr.transform.rotation;
+                return new SocketSkin
+                {
+                    points = of.Select(i => Axes(world[i] - bone, d)).ToArray(), triangles = t.ToArray(),
+                    normals = of.Select(i => i < normals.Length ? Axes(rotation * normals[i], d) : Vector3.forward).ToArray(),
+                };
             }
         }
     }

@@ -115,7 +115,7 @@ namespace DocMe.EyeInstaller
             return all > 0f ? front / all : 0f;
         }
 
-        static IrisFit Measure(IrisPiece piece, float apart)
+        internal static IrisFit Measure(IrisPiece piece, float apart)
         {
             var points = piece.points;
             Vector3 normal = Vector3.forward, middle = Vector3.zero;
