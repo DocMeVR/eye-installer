@@ -94,7 +94,7 @@ namespace DocMe.EyeInstaller
             var hide = avatar.GetComponent<DocMeIslandHide>();
             if (eye == null && hide == null) return L.Text("reapply.nothing");
             if ((eye != null && eye.appliedAt == 0) || (hide != null && hide.appliedAt == 0))
-                return L.Text("reapply.old");
+                return DocMeHelp.Note("reapply.old", L.Text("reapply.old"));
 
             EyeInstallerWindow.EndTemporaryViewsEverywhere(avatar);   // a preview would put the old mesh back later
 
@@ -115,7 +115,7 @@ namespace DocMe.EyeInstaller
                 result = EyeInstallerCore.Install(avatar, eyes, EyeInstallerCore.FromRecipe(eyeRecipe));
                 if (!EyeInstallerCore.Succeeded(result)) return false;
                 sb.AppendLine(L.Text("reapply.done"));
-                if (lost > 0) sb.AppendLine(L.Count(lost, "reapply.dropped", lost));
+                if (lost > 0) sb.AppendLine(DocMeHelp.Note("reapply.dropped", L.Count(lost, "reapply.dropped", lost)));
                 return true;
             }
 
@@ -139,7 +139,7 @@ namespace DocMe.EyeInstaller
             if (!done)
             {
                 string why = EyeInstallerCore.Message(result);
-                return L.Text("reapply.failed") + (why != null ? "\n" + why : "");
+                return DocMeHelp.Note("reapply.failed", L.Text("reapply.failed")) + (why != null ? "\n" + why : "");
             }
             ok = true;
             return sb.ToString().TrimEnd();

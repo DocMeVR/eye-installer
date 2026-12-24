@@ -145,6 +145,24 @@ namespace DocMe.EyeInstaller
             controlRects(name, Rect.MinMaxRect(a.x, a.y, b.x, b.y));
         }
 
+        // Warnings from the last action, shown on the page (the Details fold keeps the full report).
+        readonly List<DocMeHelp.Notice> notices = new List<DocMeHelp.Notice>();
+
+        void TakeNotices() { notices.Clear(); notices.AddRange(DocMeHelp.TakeNoted()); }
+
+        void Notify(string key, string text)
+        {
+            notices.Clear();
+            if (!string.IsNullOrEmpty(text)) notices.Add(new DocMeHelp.Notice { key = key, text = text });
+        }
+
+        void DrawNotices()
+        {
+            if (notices.Count == 0) return;
+            foreach (var n in notices) DocMeHelp.Line(n.text.Trim(), _warn, n.key);
+            EditorGUILayout.Space(6);
+        }
+
         internal void OnUndoRedo()
         {
             previews.Clear();
@@ -167,15 +185,15 @@ namespace DocMe.EyeInstaller
         }
 
         // The outcome of the last Apply or Rebuild when it needs the creator's attention. Cleared on a page change.
-        string banner;
+        string banner, bannerKey;
         MessageType bannerType;
 
-        void Banner(string text, MessageType type) { banner = text; bannerType = type; }
+        void Banner(string text, MessageType type, string key = null) { banner = text; bannerType = type; bannerKey = key; }
 
         void DrawBanner()
         {
             if (string.IsNullOrEmpty(banner)) return;
-            EditorGUILayout.HelpBox(banner, bannerType);
+            DocMeHelp.Box(banner, bannerType, bannerKey);
             EditorGUILayout.Space(6);
         }
 
@@ -352,6 +370,7 @@ namespace DocMe.EyeInstaller
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.Space(6);
             DrawBanner();
+            DrawNotices();
             switch (page)
             {
                 case Page.Avatar: DrawAvatarPage(); break;
@@ -410,6 +429,7 @@ namespace DocMe.EyeInstaller
             if (page == Page.Look && p != Page.Look) EndPreview();
             if (p == Page.Look) MarkPreviewDirty();
             page = p;
+            notices.Clear();
             banner = null;
             scroll = Vector2.zero;
             GUIUtility.keyboardControl = 0;
@@ -519,6 +539,7 @@ namespace DocMe.EyeInstaller
         {
             EndPreview();
             detected = null; seeds.Clear(); savedPicks.Clear(); previews.Clear(); pickMode = null; log = "";
+            notices.Clear(); DocMeHelp.TakeNoted();
             banner = null;
             hides.avatar = avatar; hides.Forget();
             SaveSettings();
@@ -568,15 +589,15 @@ namespace DocMe.EyeInstaller
             bool okL = Clicked("L") || (l != null && (l.HasIsland || l.HasSeed)), okR = Clicked("R") || (r != null && (r.HasIsland || r.HasSeed));
             if (l == null && r == null && !okL && !okR)
             {
-                GUILayout.Label(L.Text("eyes.noBones"), _warn);
+                DocMeHelp.Line(L.Text("eyes.noBones"), _warn, "eyes.noBones");
                 return;
             }
             var on = Clicked("L") ? seeds["L"][0].renderer : l?.renderer;
             if (on == null) on = Clicked("R") ? seeds["R"][0].renderer : r?.renderer;
             string mesh = on != null ? on.name : "?";
             if (okL && okR) GUILayout.Label(L.Text("eyes.foundBoth", mesh), _ok);
-            else if (okL || okR) GUILayout.Label(L.Text(okL ? "eyes.foundOnlyLeft" : "eyes.foundOnlyRight"), _warn);
-            else GUILayout.Label(L.Text("eyes.noSurface"), _warn);
+            else if (okL || okR) DocMeHelp.Line(L.Text(okL ? "eyes.foundOnlyLeft" : "eyes.foundOnlyRight"), _warn, okL ? "eyes.foundOnlyLeft" : "eyes.foundOnlyRight");
+            else DocMeHelp.Line(L.Text("eyes.noSurface"), _warn, "eyes.noSurface");
         }
 
 
@@ -667,7 +688,7 @@ namespace DocMe.EyeInstaller
                 material = (Material)EditorGUILayout.ObjectField(GC("look.material"),
                     material, typeof(Material), false);
                 MarkField("target");
-                if (material == null) GUILayout.Label(L.Text("look.material.missing"), _warn);
+                if (material == null) DocMeHelp.Line(L.Text("look.material.missing"), _warn, "look.material.missing");
 
                 EditorGUILayout.Space(6);
                 GUILayout.Label(L.Text("look.build"), EditorStyles.boldLabel);
@@ -793,13 +814,16 @@ namespace DocMe.EyeInstaller
             if (missing || DocMeReapply.IsStale(avatar))
             {
                 if (missing)
-                    EditorGUILayout.HelpBox(L.Text("done.meshMissing"), MessageType.Error);
+                    DocMeHelp.Box(L.Text("done.meshMissing"), MessageType.Error, "done.meshMissing");
                 else
-                    EditorGUILayout.HelpBox(L.Text("done.modelChanged"), MessageType.Warning);
+                    DocMeHelp.Box(L.Text("done.modelChanged"), MessageType.Warning, "done.modelChanged");
                 if (GUILayout.Button(missing ? L.Text("done.rebuild") : L.Text("done.reapply"), GUILayout.Height(24)))
                 {
+                    DocMeHelp.TakeNoted();
                     log = EyeReapplyHandler.Rebuild(avatar, out bool rebuilt);
-                    Banner(rebuilt ? null : log, MessageType.Error);
+                    if (rebuilt) TakeNotices();
+                    else { DocMeHelp.TakeNoted(); notices.Clear(); }
+                    Banner(rebuilt ? null : log, MessageType.Error, "reapply.failed");
                     seeds.Clear(); previews.Clear();
                     LoadFromInstall();
                     hides.Reload();
@@ -937,6 +961,7 @@ namespace DocMe.EyeInstaller
             int done = 0;
             Busy(HideL.Count(n, "hide.busy.hiding", n), () => done = hides.HideSelected());
             log = done == n ? "" : HideL.Text("hide.notHidden", n - done);
+            Notify(null, log);
         }
 
         void AddHide(IslandPick seed)
@@ -944,10 +969,10 @@ namespace DocMe.EyeInstaller
             switch (hides.Select(seed))
             {
                 case HidePickSession.SelectResult.Selected:
-                case HidePickSession.SelectResult.Deselected: log = ""; break;
-                case HidePickSession.SelectResult.Protected: log = L.Text("done.hide.isEye"); break;
-                case HidePickSession.SelectResult.TooBig: log = HideL.Text("hide.tooBig"); break;
-                default: log = HideL.Text("hide.unreadable"); break;
+                case HidePickSession.SelectResult.Deselected: log = ""; notices.Clear(); break;
+                case HidePickSession.SelectResult.Protected: log = L.Text("done.hide.isEye"); Notify("hide.protected", log); break;
+                case HidePickSession.SelectResult.TooBig: log = HideL.Text("hide.tooBig"); Notify("hide.tooBig", log); break;
+                default: log = HideL.Text("hide.unreadable"); Notify("hide.unreadable", log); break;
             }
         }
 
@@ -956,6 +981,7 @@ namespace DocMe.EyeInstaller
         {
             if (avatar == null) return;
             EndTemporaryViews();
+            DocMeHelp.TakeNoted();
             if (pickMode != null) { pickMode = null; SceneView.RepaintAll(); }
 
             var result = EyeInstallerCore.Apply(avatar, () =>
@@ -972,6 +998,8 @@ namespace DocMe.EyeInstaller
             string message = EyeInstallerCore.Message(result);
             if (!EyeInstallerCore.Succeeded(result))
             {
+                DocMeHelp.TakeNoted();
+                notices.Clear();
                 log = message;
                 Banner(log, MessageType.Error);
                 return;
@@ -980,6 +1008,7 @@ namespace DocMe.EyeInstaller
             log = DescribeInstall();
             if (!string.IsNullOrEmpty(hideReport)) log += "\n" + hideReport;
             GoTo(Page.Done);
+            TakeNotices();
             if (message != null) Banner(message, MessageType.Warning);
         }
 
@@ -1087,11 +1116,16 @@ namespace DocMe.EyeInstaller
                     if (d.HasSeed)
                         foreach (var s in d.seeds)
                             if (s.renderer == null || !s.renderer.transform.IsChildOf(avatar.transform))
-                                sb.AppendLine("  " + L.Text("report.clickElsewhere", s.renderer ? s.renderer.transform.root.name : L.Text("report.deletedObject")));
+                            {
+                                string other = s.renderer ? s.renderer.transform.root.name : L.Text("report.deletedObject");
+                                sb.AppendLine("  " + L.Text("report.clickElsewhere", other));
+                                DocMeHelp.Note("report.clickElsewhere", d.label == "L"
+                                    ? L.Text("notice.clickElsewhere.left", other) : L.Text("notice.clickElsewhere.right", other));
+                            }
                 }
 
             var marker = Installed();
-            if (marker == null) return sb.Append(L.Text("report.nothing")).ToString();
+            if (marker == null) return sb.Append(DocMeHelp.Note("report.nothing", L.Text("report.nothing"))).ToString();
 
             foreach (var h in marker.hiddenRenderers)
             {
@@ -1108,7 +1142,10 @@ namespace DocMe.EyeInstaller
                     : h.reshaded ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
                 if (!h.renderer.gameObject.activeInHierarchy)
+                {
                     sb.AppendLine("  " + L.Text("report.meshHidden"));
+                    DocMeHelp.Note("report.meshHidden", L.Text("notice.meshHidden", h.renderer.name));
+                }
             }
             if (marker.createdEyes.Count > 0)
                 sb.AppendLine(L.Count(marker.createdEyes.Count, "report.placed", marker.createdEyes.Count));
@@ -1273,12 +1310,14 @@ namespace DocMe.EyeInstaller
 
             if (e.type == EventType.MouseDown && e.button == 0)
             {
+                DocMeHelp.TakeNoted();
                 if (MeshPickUtil.Raycast(avatar, e.mousePosition, out var r, out int vert, out Vector3 pt, out string why))
                 {
                     var seed = new IslandPick { renderer = r, vertex = vert, point = pt };
-                    if (pickMode == HideKey) AddHide(seed); else AddClick(pickMode, seed);
+                    if (pickMode == HideKey) AddHide(seed);
+                    else { AddClick(pickMode, seed); notices.Clear(); }
                 }
-                else log = why;
+                else { log = why; TakeNotices(); }
                 e.Use(); Repaint(); SceneView.RepaintAll();
             }
         }

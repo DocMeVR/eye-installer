@@ -18,6 +18,8 @@ Open **Tools > DocMe > Eye Shader Installer**.
 3. **Look**: pick the eye material, choose how to build the eye, set the size. The result shows on the avatar while you change settings. Press **Install eyes**.
 4. **Done**: select leftover highlights and hide them in one go, fine tune size and position, show the original eyes for comparison, or remove everything again.
 
+A warning that has a fix in the guide shows a **How to fix** button, which opens that fix on docme.dev in the window's language.
+
 The live preview and *Show the original eyes* switch off by themselves before you save the scene, upload or press Play, so neither ends up in your avatar.
 
 ### Two ways to build the eye

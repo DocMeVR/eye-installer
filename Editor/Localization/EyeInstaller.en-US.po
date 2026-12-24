@@ -399,6 +399,15 @@ msgstr "Changed '{0}': original eyes hidden ({1} triangles removed)."
 msgid "report.meshHidden"
 msgstr "⚠ that mesh is hidden in the scene, so you won't see the change."
 
+msgid "notice.meshHidden"
+msgstr "⚠ '{0}' is hidden in the scene, so you won't see the change."
+
+msgid "notice.clickElsewhere.left"
+msgstr "⚠ A left eye click landed on '{0}', not on this avatar. Use auto again and re-click."
+
+msgid "notice.clickElsewhere.right"
+msgstr "⚠ A right eye click landed on '{0}', not on this avatar. Use auto again and re-click."
+
 msgid "report.placed"
 msgstr "Placed {0} eye objects."
 

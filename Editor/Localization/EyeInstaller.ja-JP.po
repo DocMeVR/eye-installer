@@ -532,6 +532,18 @@ msgstr "'{0}' を変更：元の目を非表示（削除 {1} ポリゴン）。"
 msgid "report.meshHidden"
 msgstr "⚠ このメッシュはシーンで非表示のため、変化が見えません。"
 
+#. en: ⚠ '{0}' is hidden in the scene, so you won't see the change.
+msgid "notice.meshHidden"
+msgstr "⚠ '{0}'はシーンで非表示なので、変化は見えません。"
+
+#. en: ⚠ A left eye click landed on '{0}', not on this avatar. Use auto again and re-click.
+msgid "notice.clickElsewhere.left"
+msgstr "⚠ 左目のクリックがこのアバター外（'{0}'）にあります。自動検出に戻してから選び直してください。"
+
+#. en: ⚠ A right eye click landed on '{0}', not on this avatar. Use auto again and re-click.
+msgid "notice.clickElsewhere.right"
+msgstr "⚠ 右目のクリックがこのアバター外（'{0}'）にあります。自動検出に戻してから選び直してください。"
+
 #. en: Placed {0} eye objects.
 msgid "report.placed"
 msgstr "目のオブジェクトを {0} 個配置しました。"

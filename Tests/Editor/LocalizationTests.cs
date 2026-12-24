@@ -46,6 +46,15 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
+        public void EveryHelpKeyIsAMessage()
+        {
+            var eye = KeyUse.Load(L.Table)[DocMeLanguage.English];
+            var hide = KeyUse.Load(HideIslands.L.Table)[DocMeLanguage.English];
+            var missing = DocMeHelp.All.Where(k => eye.Text(k) == null && hide.Text(k) == null).ToList();
+            CollectionAssert.IsEmpty(missing, "help keys that are no message of either window");
+        }
+
+        [Test]
         public void JapaneseMatchesTheCurrentEnglish() => KeyUse.AssertUpToDate(KeyUse.Load(L.Table));
 
         [Test]
