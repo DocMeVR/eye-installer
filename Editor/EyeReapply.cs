@@ -96,6 +96,8 @@ namespace DocMe.EyeInstaller
             if ((eye != null && eye.appliedAt == 0) || (hide != null && hide.appliedAt == 0))
                 return DocMeHelp.Note("reapply.old", L.Text("reapply.old"));
 
+            EyeInstallerWindow.EndTemporaryViewsEverywhere(avatar);   // a preview would put the old mesh back later
+
             var eyeRecipe = eye != null ? eye.recipe : null;
             long eyeAt = eye != null ? eye.appliedAt : 0;
             var hidePicks = hide != null ? new List<DocMePick>(hide.picks) : null;
@@ -109,14 +111,7 @@ namespace DocMe.EyeInstaller
             {
                 if (eyeRecipe == null) return true;
                 var eyes = EyeAvatarDetector.Detect(avatar, out _);
-                var cache = new SourceModel.BakeCache();
-                int lost = 0;
-                foreach (var p in eyeRecipe.picks)
-                {
-                    var d = eyes.Find(x => x.label == p.label);
-                    if (d != null && SourceModel.TryResolve(avatar, p, cache, out var seed)) d.seeds.Add(seed);
-                    else lost++;
-                }
+                int lost = EyeInstallerCore.AddPicks(avatar, eyes, null, eyeRecipe.picks);
                 result = EyeInstallerCore.Install(avatar, eyes, EyeInstallerCore.FromRecipe(eyeRecipe));
                 if (!EyeInstallerCore.Succeeded(result)) return false;
                 sb.AppendLine(L.Text("reapply.done"));

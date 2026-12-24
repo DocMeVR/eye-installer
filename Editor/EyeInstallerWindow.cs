@@ -28,6 +28,7 @@ namespace DocMe.EyeInstaller
         bool sinkIntoHead = true;
         bool dropBackFaces = true;
         int evenEyeShapes = 0;
+        bool reactToBlink = false;
         bool lockAspect = true;
         float widthFactor = 1.3f;
         float heightFactor = 1.3f;
@@ -50,6 +51,7 @@ namespace DocMe.EyeInstaller
         double previewStamp;
         bool previewSwapped;                         // an existing install is parked while previewing
         readonly List<GameObject> parkedEyes = new List<GameObject>();
+        readonly OriginalsView originals = new OriginalsView();
         readonly IslandPreview previews = new IslandPreview();
         bool showOriginal = false;
         string pickMode;                 // "L" / "R" / HideKey while clicking in the Scene view, else null
@@ -76,7 +78,7 @@ namespace DocMe.EyeInstaller
         {
             LoadSettings();
             if (material == null) material = FindDefaultMaterial();
-            if (avatar == null) avatar = LoadSavedAvatar() ?? AvatarFromSelection();
+            if (avatar == null) avatar = StartAvatar();
             previewOn = EditorPrefs.GetBool(PK + "preview", true);
             SceneView.duringSceneGui += OnSceneGUI;
             Undo.undoRedoPerformed += OnUndoRedo;
@@ -102,7 +104,8 @@ namespace DocMe.EyeInstaller
             EditorApplication.playModeStateChanged -= OnPlayMode;
             previews.Clear();
             pickMode = null;
-            if (showOriginal) { SetOriginalEyesVisible(false); showOriginal = false; }
+            showOriginal = false;
+            originals.End();
         }
 
         // Where the boxed controls of the guide pictures are drawn, in screen points. Only the docs capture sets it.
@@ -160,10 +163,25 @@ namespace DocMe.EyeInstaller
             EditorGUILayout.Space(6);
         }
 
-        void OnUndoRedo()
+        internal void OnUndoRedo()
         {
             previews.Clear();
+            if (originals.Outdated) { EndTemporaryViews(); MarkPreviewDirty(); }
+            if (hides.Count != hides.Picks.Count) hides.Reload();
+            if (page == Page.Done) ReadFit();
             Repaint();
+        }
+
+        /// <summary>The sliders of the Done page follow the placed eyes, which Undo moves back.</summary>
+        void ReadFit()
+        {
+            var marker = Installed();
+            if (marker == null || marker.appliedAt == 0 || ReusesEye()) return;
+            var r = marker.recipe;
+            widthFactor = r.widthFactor; heightFactor = r.heightFactor;
+            if (!Mathf.Approximately(widthFactor, heightFactor)) lockAspect = false;
+            depthOffset = r.depthOffset; verticalOffset = r.verticalOffset; horizontalOffset = r.horizontalOffset;
+            SaveSettings();
         }
 
         // The outcome of the last Apply or Rebuild when it needs the creator's attention. Cleared on a page change.
@@ -186,12 +204,19 @@ namespace DocMe.EyeInstaller
             foreach (var w in Resources.FindObjectsOfTypeAll<EyeInstallerWindow>()) w.EndTemporaryViews();
         }
 
-        void EndTemporaryViews()
+        /// <summary>The same for the windows that show one avatar, before a rebuild of its eyes. A live preview starts over
+        /// afterwards.</summary>
+        internal static void EndTemporaryViewsEverywhere(GameObject avatar)
         {
-            bool wasShowing = showOriginal, swapped = previewSwapped;
+            foreach (var w in Resources.FindObjectsOfTypeAll<EyeInstallerWindow>())
+                if (w.avatar == avatar) { w.EndTemporaryViews(); w.MarkPreviewDirty(); }
+        }
+
+        internal void EndTemporaryViews()
+        {
             showOriginal = false;
             EndPreview();
-            if (wasShowing && !swapped) SetOriginalEyesVisible(false);
+            originals.End();
             Repaint();
         }
 
@@ -209,6 +234,7 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetBool(PK + "sinkIntoHead", sinkIntoHead);
             EditorPrefs.SetBool(PK + "dropBackFaces", dropBackFaces);
             EditorPrefs.SetInt(PK + "evenEyeShapes", evenEyeShapes);
+            EditorPrefs.SetBool(PK + "reactToBlink", reactToBlink);
             EditorPrefs.SetBool(PK + "lockAspect", lockAspect);
             EditorPrefs.SetBool(PK + "preview", previewOn);
             EditorPrefs.SetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
@@ -237,6 +263,7 @@ namespace DocMe.EyeInstaller
             sinkIntoHead     = EditorPrefs.GetBool(PK + "sinkIntoHead", sinkIntoHead);
             dropBackFaces    = EditorPrefs.GetBool(PK + "dropBackFaces", dropBackFaces);
             evenEyeShapes    = EditorPrefs.GetInt(PK + "evenEyeShapes", evenEyeShapes);
+            reactToBlink     = EditorPrefs.GetBool(PK + "reactToBlink", reactToBlink);
             lockAspect       = EditorPrefs.GetBool(PK + "lockAspect", lockAspect);
             hides.deleteGeometry = EditorPrefs.GetBool("DocMe.IslandHide.delete", hides.deleteGeometry);
             hides.sinkIntoHead   = EditorPrefs.GetBool("DocMe.IslandHide.sink", hides.sinkIntoHead);
@@ -248,10 +275,12 @@ namespace DocMe.EyeInstaller
             rollOffset       = EditorPrefs.GetFloat(PK + "rollOffset", rollOffset);
             rollRightOffset  = EditorPrefs.GetFloat(PK + "rollRightOffset", rollRightOffset);
             rollMode         = EditorPrefs.GetInt(PK + "rollMode", rollMode);
-            if (rollMode == EyeInstallerCore.RollSame) rollMode = EyeInstallerCore.RollMirror;
+            EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             angleOut         = EditorPrefs.GetFloat(PK + "angleOut", angleOut);
             angleUp          = EditorPrefs.GetFloat(PK + "angleUp", angleUp);
         }
+
+        internal static System.Func<GameObject> StartAvatar = () => LoadSavedAvatar() ?? AvatarFromSelection();
 
         static GameObject LoadSavedAvatar()
         {
@@ -268,21 +297,34 @@ namespace DocMe.EyeInstaller
             for (var p = t; p != null; p = p.parent)
             {
                 var anim = p.GetComponent<Animator>();
-                if (anim != null && anim.isHuman) return p.gameObject;
+                if (anim != null && anim.avatar != null && anim.avatar.isHuman) return p.gameObject;
             }
             return null;
         }
 
-        /// <summary>A DocMe eye material in the project, if one is installed; the field stays empty otherwise.</summary>
-        static Material FindDefaultMaterial()
+        // A saved choice wins. On first use, offer the single installed eye and leave
+        // the field empty when several products are available.
+        internal static Material FindDefaultMaterial()
         {
-            foreach (string guid in AssetDatabase.FindAssets("t:Material M_BasicAnimeEye"))
+            Material result = null;
+            foreach (string guid in AssetDatabase.FindAssets("t:Material Eye"))
             {
-                var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (m != null && m.shader != null && m.shader.name.StartsWith("DocMe/")) return m;
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!HasStockEyeName(System.IO.Path.GetFileNameWithoutExtension(path))) continue;
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null || m.shader == null || !IsStockEye(m.name, m.shader.name)) continue;
+                if (result != null) return null;
+                result = m;
             }
-            return null;
+            return result;
         }
+
+        static bool HasStockEyeName(string materialName)
+            => materialName.StartsWith("M_", System.StringComparison.Ordinal) && materialName.EndsWith("Eye", System.StringComparison.Ordinal);
+
+        // Every DocMe eye ships as M_<name>Eye with the shader DocMe/<name>Eye.
+        internal static bool IsStockEye(string materialName, string shaderName)
+            => HasStockEyeName(materialName) && shaderName == "DocMe/" + materialName.Substring(2);
 
         static string AssetGuid(Object o)
         {
@@ -375,7 +417,7 @@ namespace DocMe.EyeInstaller
             {
                 case Page.Avatar: return true;
                 case Page.Eyes:   return avatar != null;
-                case Page.Look:   return avatar != null && detected != null && detected.Count > 0;
+                case Page.Look:   return avatar != null && ((detected != null && detected.Count > 0) || Clicked("L") || Clicked("R"));
                 case Page.Done:   return HasInstall();
             }
             return false;
@@ -437,9 +479,8 @@ namespace DocMe.EyeInstaller
                     case Page.Done:
                         if (GUILayout.Button(L.Text("nav.anotherAvatar"), GUILayout.Height(26), GUILayout.Width(130)))
                         {
-                            EndPreview();
-                            avatar = null; detected = null; seeds.Clear(); hides.Forget(); hides.avatar = null; previews.Clear();
-                            SaveSettings(); GoTo(Page.Avatar);
+                            ChangeAvatar(null);
+                            GoTo(Page.Avatar);
                         }
                         break;
                 }
@@ -463,14 +504,14 @@ namespace DocMe.EyeInstaller
             using (new EditorGUILayout.VerticalScope(_box))
             {
                 EditorGUI.BeginChangeCheck();
-                avatar = (GameObject)EditorGUILayout.ObjectField(GC("avatar.field"), avatar, typeof(GameObject), true);
-                if (EditorGUI.EndChangeCheck()) OnAvatarSet();
+                var picked = (GameObject)EditorGUILayout.ObjectField(GC("avatar.field"), avatar, typeof(GameObject), true);
+                if (EditorGUI.EndChangeCheck()) ChangeAvatar(picked);
 
                 if (avatar == null)
                 {
                     var fromSel = AvatarFromSelection();
                     if (fromSel != null && GUILayout.Button(L.Text("avatar.useSelected", fromSel.name), GUILayout.Height(24)))
-                    { avatar = fromSel; OnAvatarSet(); }
+                        ChangeAvatar(fromSel);
                 }
                 else
                 {
@@ -480,6 +521,18 @@ namespace DocMe.EyeInstaller
                         GUILayout.Label(L.Text("avatar.hasEyes"), _hint);
                 }
             }
+        }
+
+        internal void ChangeAvatar(GameObject next)
+        {
+            EndTemporaryViews();   // they belong to the avatar before
+            if (next != avatar)
+            {
+                eyeRenderer = null;
+                EditorPrefs.DeleteKey(PK + "loadedInstall");   // coming back to an avatar loads its own settings again
+            }
+            avatar = next;
+            OnAvatarSet();
         }
 
         void OnAvatarSet()
@@ -502,54 +555,46 @@ namespace DocMe.EyeInstaller
         void LoadFromInstall()
         {
             savedPicks.Clear();
-            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+            var marker = Installed();
             var r = marker != null && marker.appliedAt != 0 ? marker.recipe : null;
             if (r == null) return;
             if (r.picks != null) savedPicks.AddRange(r.picks);
+            var pinned = r.eyeRenderers != null && r.eyeRenderers.Count == 1 ? r.eyeRenderers[0] : null;
+            if (eyeRenderer == null) eyeRenderer = pinned;   // the one choice the settings do not store
 
             string key = UnityEditor.GlobalObjectId.GetGlobalObjectIdSlow(marker) + ":" + marker.appliedAt;
             if (EditorPrefs.GetString(PK + "loadedInstall", "") == key) return;
             EditorPrefs.SetString(PK + "loadedInstall", key);
 
             if (r.material != null) material = r.material;
-            eyeMesh = r.eyeMesh;
-            hideOriginal = r.hideOriginal; inSocket = r.inSocket; deformWithFace = r.deformWithFace; flattenEye = r.flattenEye;
+            eyeMesh = r.eyeMesh; inSocket = EyeInstallerCore.FromRecipe(r).inSocket;
+            hideOriginal = r.hideOriginal; deformWithFace = r.deformWithFace; flattenEye = r.flattenEye;
             dropBackFaces = r.dropBackFaces; sinkIntoHead = r.sinkIntoHead; deleteOriginal = r.deleteOriginal;
             widthFactor = r.widthFactor; heightFactor = r.heightFactor;
             if (!Mathf.Approximately(widthFactor, heightFactor)) lockAspect = false;
             depthOffset = r.depthOffset; verticalOffset = r.verticalOffset; horizontalOffset = r.horizontalOffset;
             rollOffset = r.rollOffset; rollRightOffset = r.rollRightOffset; angleOut = r.angleOut; angleUp = r.angleUp;
-            rollMode = r.rollMode == EyeInstallerCore.RollSame ? EyeInstallerCore.RollMirror : r.rollMode;
-            evenEyeShapes = r.evenEyeShapes;
-            eyeRenderer = r.eyeRenderers != null && r.eyeRenderers.Count == 1 ? r.eyeRenderers[0] : null;
+            rollMode = r.rollMode;
+            EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
+            evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink;
+            eyeRenderer = pinned;
             SaveSettings();
         }
 
-        /// <summary>The creator's clicks first; the saved picks of the install for every eye without new clicks.</summary>
-        void AddPicks(List<EyeData> eyes)
-        {
-            foreach (var d in eyes)
-                if (seeds.TryGetValue(d.label, out var list) && list.Count > 0) d.seeds = new List<IslandPick>(list);
-            if (savedPicks.Count == 0) return;
-            var cache = new SourceModel.BakeCache();
-            foreach (var p in savedPicks)
-            {
-                var d = eyes.Find(x => x.label == p.label);
-                if (d == null || (seeds.TryGetValue(p.label, out var own) && own.Count > 0)) continue;
-                if (SourceModel.TryResolve(avatar, p, cache, out var seed)) d.seeds.Add(seed);
-            }
-        }
+        internal bool Clicked(string label) => seeds.TryGetValue(label, out var list) && list.Count > 0;
 
         void DrawDetectionStatus()
         {
-            if (detected == null || detected.Count == 0)
+            var l = detected?.Find(d => d.label == "L"); var r = detected?.Find(d => d.label == "R");
+            bool okL = Clicked("L") || (l != null && (l.HasIsland || l.HasSeed)), okR = Clicked("R") || (r != null && (r.HasIsland || r.HasSeed));
+            if (l == null && r == null && !okL && !okR)
             {
                 DocMeHelp.Line(L.Text("eyes.noBones"), _warn, "eyes.noBones");
                 return;
             }
-            var l = detected.Find(d => d.label == "L"); var r = detected.Find(d => d.label == "R");
-            bool okL = l != null && (l.HasIsland || l.HasSeed), okR = r != null && (r.HasIsland || r.HasSeed);
-            string mesh = l?.renderer != null ? l.renderer.name : r?.renderer != null ? r.renderer.name : "?";
+            var on = Clicked("L") ? seeds["L"][0].renderer : l?.renderer;
+            if (on == null) on = Clicked("R") ? seeds["R"][0].renderer : r?.renderer;
+            string mesh = on != null ? on.name : "?";
             if (okL && okR) GUILayout.Label(L.Text("eyes.foundBoth", mesh), _ok);
             else if (okL || okR) DocMeHelp.Line(L.Text(okL ? "eyes.foundOnlyLeft" : "eyes.foundOnlyRight"), _warn, okL ? "eyes.foundOnlyLeft" : "eyes.foundOnlyRight");
             else DocMeHelp.Line(L.Text("eyes.noSurface"), _warn, "eyes.noSurface");
@@ -666,6 +711,7 @@ namespace DocMe.EyeInstaller
                     heightFactor = EditorGUILayout.Slider(GC("look.height"), heightFactor, 0.3f, 3f);
                 }
                 if (EditorGUI.EndChangeCheck()) { SaveSettings(); MarkPreviewDirty(); }
+                DrawBlinkChoice();
             }
 
             advancedLook = EditorGUILayout.Foldout(advancedLook, L.Text("advanced"), true);
@@ -731,6 +777,16 @@ namespace DocMe.EyeInstaller
             return widest + 15f + 8f;
         }
 
+        void DrawBlinkChoice()
+        {
+            if (!EyeBlink.Supports(material)) return;
+            EditorGUILayout.Space(4);
+            EditorGUI.BeginChangeCheck();
+            reactToBlink = EditorGUILayout.ToggleLeft(GC("look.reactToBlink"), reactToBlink);
+            if (EditorGUI.EndChangeCheck()) SaveSettings();
+            if (reactToBlink && !EyeBlink.TryFind(avatar, out _, out _)) GUILayout.Label(L.Text("look.reactToBlink.none"), _warn);
+        }
+
         void DrawModeChoice(bool deform, string title, string body)
         {
             bool on = deformWithFace == deform;
@@ -768,7 +824,7 @@ namespace DocMe.EyeInstaller
                     if (rebuilt) TakeNotices();
                     else { DocMeHelp.TakeNoted(); notices.Clear(); }
                     Banner(rebuilt ? null : log, MessageType.Error, "reapply.failed");
-                    seeds.Clear(); previews.Clear(); showOriginal = false;
+                    seeds.Clear(); previews.Clear();
                     LoadFromInstall();
                     hides.Reload();
                 }
@@ -800,7 +856,8 @@ namespace DocMe.EyeInstaller
                     using (new EditorGUI.DisabledScope(hidden == 0 && selected == 0))
                         if (GUILayout.Button(HGC("hide.undo"), GUILayout.Width(100), GUILayout.Height(22)))
                             UndoLastHide();
-                    using (new EditorGUI.DisabledScope(hidden == 0))
+                    // An install from an older version has hidden parts but no saved picks.
+                    using (new EditorGUI.DisabledScope(avatar.GetComponent<DocMeIslandHide>() == null))
                         if (GUILayout.Button(HGC("hide.showAll"), GUILayout.Width(90), GUILayout.Height(22)))
                             ClearHides();
                     GUILayout.FlexibleSpace();
@@ -829,16 +886,17 @@ namespace DocMe.EyeInstaller
                 horizontalOffset = EditorGUILayout.Slider(GC("look.apart"), horizontalOffset, -0.02f, 0.02f);
                 bool changed = EditorGUI.EndChangeCheck();
                 if (changed) SaveSettings();
-                if (changed && !deformWithFace) UpdateFit();
-                if (deformWithFace)
+                bool reuses = ReusesEye();   // the Look page may already show the other way to build
+                if (changed && !reuses) UpdateFit();
+                if (reuses)
                 {
                     GUILayout.Label(L.Text("done.reusedNote"), _hint);
-                    if (GUILayout.Button(GC("done.apply"), GUILayout.Height(24))) Install();
+                    if (GUILayout.Button(GC("done.apply"), GUILayout.Height(24))) ApplyToReused();
                 }
 
                 EditorGUI.BeginChangeCheck();
-                showOriginal = EditorGUILayout.ToggleLeft(GC("done.showOriginal"), showOriginal);
-                if (EditorGUI.EndChangeCheck()) SetOriginalEyesVisible(showOriginal);
+                bool show = EditorGUILayout.ToggleLeft(GC("done.showOriginal"), showOriginal);
+                if (EditorGUI.EndChangeCheck()) ShowOriginals(show);
             }
 
             advancedDone = EditorGUILayout.Foldout(advancedDone, L.Text("advanced"), true);
@@ -857,9 +915,10 @@ namespace DocMe.EyeInstaller
                 GUI.backgroundColor = new Color(0.92f, 0.55f, 0.55f);
                 if (GUILayout.Button(GC("done.remove"), GUILayout.Height(24)))
                 {
+                    EndTemporaryViews();
                     SafeEdit.Run("Remove DocMe Eyes", () => { HideIslandsCore.Revert(avatar); EyeInstallerCore.Revert(avatar); return true; }, out var error);
                     if (error != null) Debug.LogException(error);
-                    hides.Forget(); previews.Clear(); showOriginal = false; pickMode = null; savedPicks.Clear();
+                    hides.Forget(); previews.Clear(); pickMode = null; savedPicks.Clear();
                     log = L.Text("done.removed");
                     GoTo(Page.Look);
                 }
@@ -868,12 +927,20 @@ namespace DocMe.EyeInstaller
             }
         }
 
+        internal void ShowOriginals(bool on)
+        {
+            showOriginal = on;
+            if (on) originals.Show(avatar); else originals.End();
+            SceneView.RepaintAll();
+        }
+
         int HiddenCount() => hides.Count;
         int SelectedCount() => hides.PendingCount;
 
         /// <summary>Runs a rebuild behind a progress bar: every rebuild writes the whole mesh asset.</summary>
         void Busy(string text, System.Action work)
         {
+            EndTemporaryViews();   // the hide tool builds on the mesh it finds
             EditorUtility.DisplayProgressBar(L.Text("window.title"), text, 0.4f);
             try { work(); }
             finally { EditorUtility.ClearProgressBar(); previews.Clear(); Repaint(); SceneView.RepaintAll(); }
@@ -903,28 +970,27 @@ namespace DocMe.EyeInstaller
             {
                 case HidePickSession.SelectResult.Selected:
                 case HidePickSession.SelectResult.Deselected: log = ""; notices.Clear(); break;
-                case HidePickSession.SelectResult.Protected: log = L.Text("done.hide.isEye"); Notify(null, log); break;
+                case HidePickSession.SelectResult.Protected: log = L.Text("done.hide.isEye"); Notify("hide.protected", log); break;
                 case HidePickSession.SelectResult.TooBig: log = HideL.Text("hide.tooBig"); Notify("hide.tooBig", log); break;
                 default: log = HideL.Text("hide.unreadable"); Notify("hide.unreadable", log); break;
             }
         }
 
 
-        void Install()
+        internal void Install()
         {
             if (avatar == null) return;
-            EndPreview();
+            EndTemporaryViews();
             DocMeHelp.TakeNoted();
             if (pickMode != null) { pickMode = null; SceneView.RepaintAll(); }
 
             var result = EyeInstallerCore.Apply(avatar, () =>
             {
                 detected = EyeAvatarDetector.Detect(avatar, out detectLog);
-                AddPicks(detected);
+                EyeInstallerCore.AddPicks(avatar, detected, seeds, savedPicks);
                 return detected;
             }, BuildOptions(), out string hideReport);
             SaveSettings();
-            showOriginal = false;
             previews.Clear();
             hides.Reload();
             SceneView.RepaintAll();
@@ -974,17 +1040,17 @@ namespace DocMe.EyeInstaller
             try
             {
                 // An existing install is parked (originals shown, placed eyes off) so the preview builds from the real mesh.
-                var marker = avatar.GetComponent<DocMeEyeInstall>();
+                var marker = Installed();
                 if (marker != null)
                 {
-                    SetOriginalEyesVisible(true);
+                    originals.Show(avatar);
                     foreach (var c in marker.createdEyes)
                         if (c.go != null && c.go.activeSelf) { c.go.SetActive(false); parkedEyes.Add(c.go); }
                     previewSwapped = true;
                 }
 
                 var eyes = EyeAvatarDetector.Detect(avatar, out _);
-                AddPicks(eyes);
+                EyeInstallerCore.AddPicks(avatar, eyes, seeds, savedPicks);
                 preview = EyeInstallerCore.Preview(avatar, eyes, BuildOptions());
             }
             finally
@@ -1002,13 +1068,13 @@ namespace DocMe.EyeInstaller
             {
                 foreach (var go in parkedEyes) if (go != null) go.SetActive(true);
                 parkedEyes.Clear();
-                SetOriginalEyesVisible(showOriginal);
+                if (!showOriginal) originals.End();
                 previewSwapped = false;
             }
             SceneView.RepaintAll();
         }
 
-        EyeInstallerCore.Options BuildOptions() => new EyeInstallerCore.Options
+        internal EyeInstallerCore.Options BuildOptions() => new EyeInstallerCore.Options
         {
             material = material,
             eyeMesh = eyeMesh,
@@ -1020,6 +1086,7 @@ namespace DocMe.EyeInstaller
             flattenEye = flattenEye,
             dropBackFaces = dropBackFaces,
             evenEyeShapes = evenEyeShapes,
+            reactToBlink = reactToBlink && EyeBlink.Supports(material),
             widthFactor = widthFactor,
             heightFactor = heightFactor,
             depthOffset = depthOffset,
@@ -1030,10 +1097,13 @@ namespace DocMe.EyeInstaller
             rollMode = rollMode,
             angleOut = angleOut,
             angleUp = angleUp,
-            eyeRenderers = eyeRenderer != null ? new List<SkinnedMeshRenderer> { eyeRenderer } : null,
+            eyeRenderers = eyeRenderer != null && avatar != null && eyeRenderer.transform.IsChildOf(avatar.transform)
+                ? new List<SkinnedMeshRenderer> { eyeRenderer } : null,
         };
 
-        bool HasInstall() => avatar != null && avatar.GetComponent<DocMeEyeInstall>() != null;
+        DocMeEyeInstall Installed() => avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+        bool HasInstall() => Installed() != null;
+        bool ReusesEye() => HasInstall() && Installed().hiddenRenderers.Exists(h => h.reshaded);
 
         string DescribeInstall()
         {
@@ -1054,7 +1124,7 @@ namespace DocMe.EyeInstaller
                             }
                 }
 
-            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+            var marker = Installed();
             if (marker == null) return sb.Append(DocMeHelp.Note("report.nothing", L.Text("report.nothing"))).ToString();
 
             foreach (var h in marker.hiddenRenderers)
@@ -1063,11 +1133,13 @@ namespace DocMe.EyeInstaller
                 string where = h.renderer.transform.IsChildOf(avatar.transform)
                     ? AnimationUtility.CalculateTransformPath(h.renderer.transform, avatar.transform)
                     : "⚠ " + h.renderer.transform.root.name + "/" + h.renderer.name;
-                int before = h.originalMesh ? h.originalMesh.triangles.Length / 3 : 0;
-                int after = h.modifiedMesh ? h.modifiedMesh.triangles.Length / 3 : 0;
-                int eyeTris = h.reshaded && h.modifiedMesh ? h.modifiedMesh.GetTriangles(h.modifiedMesh.subMeshCount - 1).Length / 3 : 0;
-                sb.AppendLine(h.reshaded
-                    ? L.Text("report.reshaded", where, eyeTris, before - after)
+                // Submeshes between the avatar's own ones and the eye are copies for extra materials.
+                int own = h.originalMesh ? h.originalMesh.subMeshCount : 0;
+                int eyeTris = h.reshaded && h.modifiedMesh ? Triangles(h.modifiedMesh, h.modifiedMesh.subMeshCount - 1, 1) : 0;
+                int before = h.originalMesh ? Triangles(h.originalMesh, 0, own) : 0;
+                int after = h.modifiedMesh ? Triangles(h.modifiedMesh, 0, own) + eyeTris : 0;
+                sb.AppendLine(h.joined ? L.Text("report.joined", where)
+                    : h.reshaded ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
                 if (!h.renderer.gameObject.activeInHierarchy)
                 {
@@ -1080,67 +1152,32 @@ namespace DocMe.EyeInstaller
             return sb.ToString().TrimEnd();
         }
 
-        void SetOriginalEyesVisible(bool visible)
+        static int Triangles(Mesh mesh, int first, int count)
         {
-            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
-            if (marker == null) return;
-            foreach (var h in marker.hiddenRenderers)
-            {
-                if (h.renderer == null) continue;
-                if (!h.reshaded)
-                {
-                    if (h.renderer.sharedMesh == null || string.IsNullOrEmpty(h.blendShapeName)) continue;
-                    int idx = h.renderer.sharedMesh.GetBlendShapeIndex(h.blendShapeName);
-                    if (idx >= 0) h.renderer.SetBlendShapeWeight(idx, visible ? 0f : 100f);
-                }
-                else if (visible)
-                {
-                    if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
-                    if (EyeInstallerCore.HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
-                }
-                else
-                {
-                    // Hidden parts were applied on top of the installed mesh; put that one back when it exists.
-                    var hide = avatar.GetComponent<DocMeIslandHide>();
-                    Mesh top = h.modifiedMesh;
-                    if (hide != null) foreach (var e in hide.entries) if (e.renderer == h.renderer && e.modifiedMesh != null) top = e.modifiedMesh;
-                    if (top != null) h.renderer.sharedMesh = top;
-                    if (EyeInstallerCore.HasMaterials(h.modifiedMaterials)) h.renderer.sharedMaterials = h.modifiedMaterials;
-                    if (top != null && !string.IsNullOrEmpty(h.blendShapeName))
-                    {
-                        int idx = top.GetBlendShapeIndex(h.blendShapeName);
-                        if (idx >= 0) h.renderer.SetBlendShapeWeight(idx, 100f);
-                    }
-                }
-            }
-            SceneView.RepaintAll();
+            long corners = 0;
+            for (int s = first; s < first + count && s < mesh.subMeshCount; s++) corners += mesh.GetIndexCount(s);
+            return (int)(corners / 3);
         }
 
-        void UpdateFit()
+        /// <summary>The installed look with the size and place from the Done page. Look page changes that were not applied
+        /// yet stay out.</summary>
+        internal void UpdateFit()
         {
-            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+            var marker = Installed();
             if (marker == null) return;
+            var opt = marker.appliedAt != 0 ? EyeInstallerCore.FromRecipe(marker.recipe) : BuildOptions();
+            opt.widthFactor = widthFactor; opt.heightFactor = heightFactor;
+            opt.depthOffset = depthOffset; opt.verticalOffset = verticalOffset; opt.horizontalOffset = horizontalOffset;
+            EyeInstallerCore.Refit(avatar, opt);
+        }
 
-            var fresh = EyeAvatarDetector.Detect(avatar, out _);
-            if (marker.eyeRadius > 0f) foreach (var d in fresh) d.radiusWorld = marker.eyeRadius;
-            var opt = BuildOptions();
-            marker.widthFactor = widthFactor;
-            marker.heightFactor = heightFactor;
-            marker.forwardOffset = depthOffset;
-            marker.verticalOffset = verticalOffset;
-            marker.recipe.widthFactor = widthFactor; marker.recipe.heightFactor = heightFactor;
-            marker.recipe.depthOffset = depthOffset; marker.recipe.verticalOffset = verticalOffset;
-            marker.recipe.horizontalOffset = horizontalOffset;
-            marker.recipe.rollOffset = rollOffset; marker.recipe.rollRightOffset = rollRightOffset; marker.recipe.rollMode = rollMode;
-            marker.recipe.angleOut = angleOut; marker.recipe.angleUp = angleUp;
-
-            foreach (var c in marker.createdEyes)
-            {
-                if (c.go == null) continue;
-                var d = fresh.Find(e => e.label == c.label);
-                if (d != null) { EyeInstallerCore.ApplyFit(c.go.transform, d, opt, c.depth); EyeInstallerCore.RefreshGazeBias(c.go, d, opt); }
-            }
-            EditorUtility.SetDirty(avatar);
+        /// <summary>An eye that is part of the face mesh is built again for a new size, the same way as before.</summary>
+        internal void ApplyToReused()
+        {
+            var marker = Installed();
+            deformWithFace = marker.appliedAt == 0 || marker.recipe.deformWithFace;
+            if (marker.appliedAt != 0) reactToBlink = marker.recipe.reactToBlink;
+            Install();
         }
 
 
@@ -1158,17 +1195,20 @@ namespace DocMe.EyeInstaller
             }
         }
 
-        void LoadPreset(DocMeEyePreset p)
+        internal void LoadPreset(DocMeEyePreset p)
         {
             material = p.material; eyeMesh = p.eyeMesh;
             hideOriginal = p.hideOriginal; inSocket = p.inSocket;
-            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye;
+            deformWithFace = p.deformWithFace; flattenEye = p.flattenEye; reactToBlink = p.reactToBlink;
+            deleteOriginal = p.deleteOriginal; sinkIntoHead = p.sinkIntoHead;
+            dropBackFaces = p.dropBackFaces; evenEyeShapes = p.evenEyeShapes;
             lockAspect = p.lockAspect;
             widthFactor = p.widthFactor; heightFactor = p.heightFactor;
             depthOffset = p.depthOffset; verticalOffset = p.verticalOffset;
             horizontalOffset = p.horizontalOffset; rollOffset = p.rollOffset;
             rollRightOffset = p.rollRightOffset; angleOut = p.angleOut; angleUp = p.angleUp;
-            rollMode = p.rollMode == EyeInstallerCore.RollIndependent ? EyeInstallerCore.RollIndependent : EyeInstallerCore.RollMirror;
+            rollMode = p.rollMode;
+            EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             SaveSettings();
             MarkPreviewDirty();
             log = L.Text("preset.loaded", p.name);
@@ -1178,7 +1218,9 @@ namespace DocMe.EyeInstaller
         {
             p.material = material; p.eyeMesh = eyeMesh;
             p.hideOriginal = hideOriginal; p.inSocket = inSocket;
-            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye;
+            p.deformWithFace = deformWithFace; p.flattenEye = flattenEye; p.reactToBlink = reactToBlink;
+            p.deleteOriginal = deleteOriginal; p.sinkIntoHead = sinkIntoHead;
+            p.dropBackFaces = dropBackFaces; p.evenEyeShapes = evenEyeShapes;
             p.lockAspect = lockAspect;
             p.widthFactor = widthFactor; p.heightFactor = heightFactor;
             p.depthOffset = depthOffset; p.verticalOffset = verticalOffset;
@@ -1273,16 +1315,20 @@ namespace DocMe.EyeInstaller
                 {
                     var seed = new IslandPick { renderer = r, vertex = vert, point = pt };
                     if (pickMode == HideKey) AddHide(seed);
-                    else
-                    {
-                        if (!seeds.TryGetValue(pickMode, out var list)) seeds[pickMode] = list = new List<IslandPick>();
-                        list.Add(seed);
-                        notices.Clear();
-                    }
+                    else { AddClick(pickMode, seed); notices.Clear(); }
                 }
                 else { log = why; TakeNotices(); }
                 e.Use(); Repaint(); SceneView.RepaintAll();
             }
+        }
+
+        internal void AddClick(string label, IslandPick click)
+        {
+            bool face = MeshIslands.SelectIslandFromSeed(click.renderer, click.vertex, Vector3.zero, Vector3.forward, out _, out _).Count == 0;
+            Banner(face ? L.Text("eyes.pick.face") : null, MessageType.Warning);
+            if (face) return;
+            if (!seeds.TryGetValue(label, out var list)) seeds[label] = list = new List<IslandPick>();
+            list.Add(click);
         }
     }
 }

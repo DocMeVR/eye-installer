@@ -21,6 +21,9 @@ namespace DocMe.EyeInstaller
             public bool reshaded;                // true = deform mode (swap mesh to preview originals)
             public Material[] originalMaterials; // reshade mode
             public Material[] modifiedMaterials; // reshade mode (show/hide preview)
+            public bool joined;                  // the placed eyes are the last submesh of this mesh (reshaded is set too)
+            public Transform[] originalBones;    // empty unless an eye bone had to be added
+            public Transform[] modifiedBones;
             public string sourcePath;            // model file the original mesh comes from
             public string sourceMeshName;
         }

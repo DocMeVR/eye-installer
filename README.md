@@ -27,6 +27,12 @@ The live preview and *Show the original eyes* switch off by themselves before yo
 - **Flat eye in the socket**: a new flat eye is placed behind the eyelids at the depth of the old iris, and the old eye is hidden. Works on every avatar.
 - **Reuse the avatar's own eye**: the original eye surface gets the new shader, so it keeps moving with blinks and expressions. Best when the old eye is already a flat sheet; a round eye is flattened for you.
 
+### Eyes that react to blinking
+
+Some eye materials can react to a blink. Pick one of them and the Look page shows **React when blinking**. The new eye then notices when the avatar shuts its eyes, whether that comes from VRChat's own blinking, face tracking or an expression. What it does then depends on the eye.
+
+The avatar needs a blink blendshape: in the VRC Avatar Descriptor, *Eyelids* has to be set to *Blendshapes*. With *Flat eye in the socket* the new eyes become part of the face mesh, so moving or resizing them on the Done page needs **Apply changes**. The preview in the Scene view does not react.
+
 ### Hiding parts
 
 Highlights or decorations from the old eye can sit on top of the new one. On the Done page press **Select parts to hide**, click them in the Scene view (they light up red; a second click unselects), then press **Hide selected parts** or Enter. Every hide rebuilds the mesh once, so select everything first. The hide tool is its own package, **DocMe Hide Mesh Islands**, which VCC installs together with this one; **Tools > DocMe > Hide Mesh Islands** works for any small part of a mesh.

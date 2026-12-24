@@ -11,7 +11,8 @@ namespace DocMe.EyeInstaller.Tests
 {
     /// <summary>A small avatar in a preview scene: a face sheet on the head, one small eye sheet on each eye bone
     /// (named the way the detector's name search finds them) and a small mole on the face for hide tests. Also keeps
-    /// the generated mesh folder, the watch list and the session list as they were before the test.</summary>
+    /// the generated mesh folder, the watch list and the session list as they were before the test. With blink it has
+    /// eyelids and an avatar descriptor that blinks with them; without eyesOnFace the face mesh lacks the eye bones.</summary>
     sealed class TestAvatar : System.IDisposable
     {
         public const string Folder = "Assets/ZzDocMeEyeInstallerTest";
@@ -21,13 +22,13 @@ namespace DocMe.EyeInstaller.Tests
         public readonly SkinnedMeshRenderer body;
         public readonly Mesh source;
         public readonly Material face, eye;
-        public readonly int moleVertex;
+        public readonly int eyeVertex, moleVertex;
 
         readonly HashSet<string> meshesBefore;
         readonly string watchBefore, sessionBefore;
         readonly List<Object> extra = new List<Object>();
 
-        public TestAvatar()
+        public TestAvatar(bool blink = false, bool eyesOnFace = true)
         {
             meshesBefore = new HashSet<string>(GeneratedMeshes.MeshFiles(GeneratedMeshes.Folders));
             watchBefore = File.Exists(GeneratedMeshes.WatchFile) ? File.ReadAllText(GeneratedMeshes.WatchFile) : null;
@@ -44,12 +45,13 @@ namespace DocMe.EyeInstaller.Tests
             var bodyGo = new GameObject("Body");
             bodyGo.transform.SetParent(root.transform, false);
             body = bodyGo.AddComponent<SkinnedMeshRenderer>();
-            var bones = new[] { head, eyeL, eyeR };
+            var bones = eyesOnFace ? new[] { head, eyeL, eyeR } : new[] { head };
 
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var w = new List<BoneWeight>(); var t = new List<int>();
             Grid(v, uv, w, t, new Vector3(0f, 1.55f, 0.07f), 0.1f, 6, 0);
-            Grid(v, uv, w, t, new Vector3(-0.03f, 1.55f, 0.072f), 0.01f, 3, 1);
-            Grid(v, uv, w, t, new Vector3(0.03f, 1.55f, 0.072f), 0.01f, 3, 2);
+            eyeVertex = v.Count;
+            Grid(v, uv, w, t, new Vector3(-0.03f, 1.55f, 0.072f), 0.01f, 3, eyesOnFace ? 1 : 0);
+            Grid(v, uv, w, t, new Vector3(0.03f, 1.55f, 0.072f), 0.01f, 3, eyesOnFace ? 2 : 0);
             moleVertex = v.Count;
             Grid(v, uv, w, t, new Vector3(0f, 1.48f, 0.072f), 0.004f, 2, 0);
 
@@ -58,6 +60,7 @@ namespace DocMe.EyeInstaller.Tests
             source.boneWeights = w.ToArray();
             source.bindposes = bones.Select(b => b.worldToLocalMatrix * bodyGo.transform.localToWorldMatrix).ToArray();
             source.RecalculateNormals(); source.RecalculateTangents(); source.RecalculateBounds();
+            if (blink) AddLids();
             AssetDatabase.CreateAsset(source, Folder + "/TestFace.asset");
 
             face = new Material(Shader.Find("Standard")) { name = "TestSkin" };
@@ -69,6 +72,42 @@ namespace DocMe.EyeInstaller.Tests
             body.rootBone = head;
             body.sharedMesh = source;
             body.sharedMaterials = new[] { face };
+            if (blink) BlinkWith(source.GetBlendShapeIndex("Blink"));
+        }
+
+        // The row of face vertices just above the eyes is the upper lid, the row above it the brows.
+        void AddLids()
+        {
+            void Shape(string name, float row, float move, bool leftOnly = false)
+            {
+                var deltas = new Vector3[source.vertexCount];
+                var at = source.vertices;
+                for (int i = 0; i < eyeVertex; i++)
+                    if (Mathf.Abs(at[i].y - row) < 0.01f && (at[i].x < 0f || !leftOnly)) deltas[i] = Vector3.up * move;
+                source.AddBlendShapeFrame(name, 100f, deltas, null, null);
+            }
+            Shape("Brows", 1.61f, 0.02f);
+            Shape("Blink", 1.57f, -0.02f);
+            Shape("Left only", 1.57f, -0.018f, leftOnly: true);
+            Shape("Squint", 1.57f, -0.01f);
+            Shape("Wide", 1.57f, 0.01f);
+        }
+
+        // By name, as the installer reads it: the tests compile without the avatars SDK too.
+        void BlinkWith(int shape)
+        {
+            var type = TypeCache.GetTypesDerivedFrom<MonoBehaviour>().First(x => x.Name == "VRCAvatarDescriptor");
+            using (var so = new SerializedObject(root.AddComponent(type)))
+            {
+                var look = so.FindProperty("customEyeLookSettings");
+                var eyelids = look.FindPropertyRelative("eyelidType");
+                eyelids.enumValueIndex = System.Array.IndexOf(eyelids.enumNames, "Blendshapes");
+                look.FindPropertyRelative("eyelidsSkinnedMesh").objectReferenceValue = body;
+                var shapes = look.FindPropertyRelative("eyelidsBlendshapes");
+                shapes.arraySize = 3;
+                for (int i = 0; i < 3; i++) shapes.GetArrayElementAtIndex(i).intValue = i == 0 ? shape : -1;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         static Transform Child(Transform parent, string name, Vector3 world)
@@ -95,7 +134,7 @@ namespace DocMe.EyeInstaller.Tests
                 for (int x = 0; x < n - 1; x++)
                 {
                     int a = start + y * n + x, b = a + 1, c = a + n, d = c + 1;
-                    t.AddRange(new[] { a, c, b, b, c, d });
+                    t.AddRange(new[] { a, b, c, b, d, c });
                 }
         }
 
