@@ -15,7 +15,7 @@ Open **Tools > DocMe > Eye Shader Installer**.
 
 1. **Avatar**: drop your avatar in, or have it selected in the Hierarchy. The tool finds the eyes on its own.
 2. **Eyes**: the found eyes are tinted in the Scene view (blue left, orange right). If a tint is wrong or missing, press *Fix* and click the iris.
-3. **Look**: pick the eye material, choose how to build the eye, set the size. The result shows on the avatar while you change settings. Press **Install eyes**.
+3. **Look**: pick the eye material (*Eyes in this project* lists every DocMe eye you have), choose how to build the eye, set the size. The result shows on the avatar while you change settings. Press **Install eyes**.
 4. **Done**: select leftover highlights and hide them in one go, fine tune size and position, show the original eyes for comparison, or remove everything again.
 
 A warning that has a fix in the guide shows a **How to fix** button, which opens that fix on docme.dev in the window's language.
@@ -26,6 +26,18 @@ The live preview and *Show the original eyes* switch off by themselves before yo
 
 - **Flat eye in the socket**: a new flat eye is placed behind the eyelids at the depth of the old iris, and the old eye is hidden. Works on every avatar.
 - **Reuse the avatar's own eye**: the original eye surface gets the new shader, so it keeps moving with blinks and expressions. Best when the old eye is already a flat sheet; a round eye is flattened for you.
+
+### Matching the avatar's iris
+
+With **Match the avatar's iris** on, the new eye takes the size, shape and angle of the iris the avatar already has, so an oval iris stays oval while the pupil keeps its own shape. The size and position settings come on top of that. Eyes without a shape setting of their own take only the size, place and angle, and an avatar with its iris painted on the eyeball gets a round eye. The window tells you when either happens.
+
+Turn it off to get the round eye of older versions. Avatars you installed before keep the eyes they have.
+
+### Moving the pupil
+
+**Pupil toward nose** and **Pupil up** show for eyes whose shader can move its pupil. Both eyes move as a mirrored pair.
+
+The matched shape and the moved pupil are saved in a material of the avatar's own, in `Assets/DocMe Generated/Materials`. The material you picked stays as it is, and whatever you change on it later still reaches the avatar.
 
 ### Eyes that react to blinking
 
