@@ -8,6 +8,9 @@ namespace DocMe.EyeInstaller
     [System.Serializable]
     public class DocMeEyeRecipe
     {
+        public const int Current = 1;
+        public int version;   // 0 = installed by 1.7.0 or older
+
         public Material material;
         public Mesh eyeMesh;
         public bool hideOriginal = true, inSocket = true, deformWithFace, flattenEye = true;

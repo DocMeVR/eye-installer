@@ -112,6 +112,10 @@ msgstr "見つけた目はシーンに色が付きます（青＝左、オレン
 msgid "eyes.pickHelp"
 msgstr "シーンで虹彩をクリックしてください。クリックごとに1つ追加されます。終わったら Esc か同じボタンを押します。"
 
+#. en: That part is too big to be an eye, so it's probably the face. Click the iris.
+msgid "eyes.pick.face"
+msgstr "大きすぎるので、目ではなく顔のようです。虹彩をクリックしてください。"
+
 #. en: Undo last click
 msgid "eyes.undoClick"
 msgstr "最後のクリックを取り消す"
@@ -623,6 +627,10 @@ msgstr "何も変更していません。先に目のマテリアルを選んで
 #. en: Nothing changed. Installing stopped on an error, and the Console has the details.
 msgid "apply.failed.error"
 msgstr "何も変更していません。インストール中にエラーが起きました。詳しくはコンソールにあります。"
+
+#. en: Installed, but one of the avatar's own eyes wasn't found. Click it on page 2, then apply again.
+msgid "apply.oneEye"
+msgstr "目を入れましたが、元の目が片方見つかりませんでした。2ページ目でその目をクリックして、もう一度適用してください。"
 
 #. en: Eyes installed, but they can't react to blinking. Check the Eyelids in the VRC Avatar Descriptor, or pick Flat eye in the socket.
 msgid "apply.noBlink"

@@ -1,0 +1,244 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using DocMe.HideIslands;
+using DocMe.HideIslands.Tests;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace DocMe.EyeInstaller.Tests
+{
+    /// <summary>The window's own logic, on a window that is never shown.</summary>
+    public class WindowTests
+    {
+        const string E = "DocMe.EyeInstaller.", H = "DocMe.IslandHide.";
+        static readonly string[] Strings = { E + "material", E + "eyeMesh", E + "avatar", E + "loadedInstall" };
+        static readonly string[] Ints = { E + "evenEyeShapes", E + "rollMode" };
+        static readonly string[] Floats = { E + "widthFactor", E + "heightFactor", E + "depthOffset", E + "verticalOffset", E + "horizontalOffset",
+                                            E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp" };
+        static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "deformWithFace", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
+                                           E + "dropBackFaces", E + "reactToBlink", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
+
+        readonly List<System.Action> restore = new List<System.Action>();
+        TestAvatar a;
+        EyeInstallerWindow window;
+        System.Func<GameObject> start;
+
+        void Keep(string key, System.Func<System.Action> read) => restore.Add(EditorPrefs.HasKey(key) ? read() : () => EditorPrefs.DeleteKey(key));
+
+        [SetUp]
+        public void SetUp()
+        {
+            restore.Clear();
+            foreach (var k in Strings) Keep(k, () => { var v = EditorPrefs.GetString(k); return () => EditorPrefs.SetString(k, v); });
+            foreach (var k in Ints) Keep(k, () => { var v = EditorPrefs.GetInt(k); return () => EditorPrefs.SetInt(k, v); });
+            foreach (var k in Floats) Keep(k, () => { var v = EditorPrefs.GetFloat(k); return () => EditorPrefs.SetFloat(k, v); });
+            foreach (var k in Bools) Keep(k, () => { var v = EditorPrefs.GetBool(k); return () => EditorPrefs.SetBool(k, v); });
+            foreach (var k in Strings.Concat(Ints).Concat(Floats).Concat(Bools)) EditorPrefs.DeleteKey(k);
+            start = EyeInstallerWindow.StartAvatar;
+            a = new TestAvatar();
+            window = Open(null);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(window);
+            EyeInstallerWindow.StartAvatar = start;
+            a.Dispose();
+            foreach (var r in restore) r();
+        }
+
+        static EyeInstallerWindow Open(GameObject avatar)
+        {
+            EyeInstallerWindow.StartAvatar = () => avatar;
+            return ScriptableObject.CreateInstance<EyeInstallerWindow>();
+        }
+
+        DocMeEyePreset Preset(System.Action<DocMeEyePreset> change = null)
+        {
+            var p = a.Keep(ScriptableObject.CreateInstance<DocMeEyePreset>());
+            p.material = a.eye;
+            change?.Invoke(p);
+            return p;
+        }
+
+        GameObject OtherAvatar()
+        {
+            var other = new GameObject("Other");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(other, a.scene);
+            return other;
+        }
+
+        [Test]
+        public void TheseTestsPutEverySettingBack()
+        {
+            string source = File.ReadAllText(KeyUse.EditorFolder(L.Table) + "/EyeInstallerWindow.cs");
+            var used = Regex.Matches(source, "PK \\+ \"(\\w+)\"").Cast<Match>().Select(m => E + m.Groups[1].Value)
+                .Concat(Regex.Matches(source, "\"(DocMe\\.IslandHide\\.\\w+)\"").Cast<Match>().Select(m => m.Groups[1].Value));
+            CollectionAssert.IsSubsetOf(used.Distinct(), Strings.Concat(Ints).Concat(Floats).Concat(Bools));
+        }
+
+        [Test]
+        public void ChangingTheAvatarHidesTheOldEyesAgain()
+        {
+            a.Install();
+            window.ChangeAvatar(a.root);
+            window.ShowOriginals(true);
+            Assert.AreEqual(0f, a.Weight("DocMe_HideEyes"));
+
+            window.ChangeAvatar(OtherAvatar());
+
+            Assert.AreEqual(100f, a.Weight("DocMe_HideEyes"));
+        }
+
+        [Test]
+        public void EveryInstalledAvatarBringsItsOwnSettings()
+        {
+            var opt = a.Options(); opt.widthFactor = 1.6f; opt.eyeRenderers = new List<SkinnedMeshRenderer> { a.body };
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            window.ChangeAvatar(a.root);
+            Assert.AreEqual(1.6f, window.BuildOptions().widthFactor);
+            CollectionAssert.AreEqual(new[] { a.body }, window.BuildOptions().eyeRenderers);
+
+            window.ChangeAvatar(OtherAvatar());
+            Assert.IsNull(window.BuildOptions().eyeRenderers, "the mesh of the other avatar");
+            window.LoadPreset(Preset(p => p.widthFactor = 2f));
+
+            window.ChangeAvatar(a.root);
+            Assert.AreEqual(1.6f, window.BuildOptions().widthFactor);
+        }
+
+        [Test]
+        public void AReopenedWindowStillKnowsTheEyeMesh()
+        {
+            var opt = a.Options(); opt.eyeRenderers = new List<SkinnedMeshRenderer> { a.body };
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            window.ChangeAvatar(a.root);
+            Object.DestroyImmediate(window);
+
+            window = Open(a.root);
+
+            CollectionAssert.AreEqual(new[] { a.body }, window.BuildOptions().eyeRenderers);
+        }
+
+        [Test]
+        public void FineTuningKeepsTheInstalledLookAndUndoMovesTheSlidersBack()
+        {
+            a.Install();
+            window.ChangeAvatar(a.root);
+            var eye = a.Marker.createdEyes[0].go.transform;
+            var turn = eye.rotation;
+            window.LoadPreset(Preset(p => { p.depthOffset = 0.005f; p.rollOffset = 30f; }));   // the roll was never applied
+            Undo.IncrementCurrentGroup();
+
+            window.UpdateFit();
+            Assert.AreEqual(0.005f, a.Marker.recipe.depthOffset);
+            Assert.AreEqual(0f, a.Marker.recipe.rollOffset);
+            Assert.Less(Quaternion.Angle(turn, eye.rotation), 0.01f);
+
+            Undo.PerformUndo();
+            Assert.AreEqual(0f, window.BuildOptions().depthOffset);
+        }
+
+        [Test]
+        public void ANewSizeForAReusedEyeKeepsReusingIt()
+        {
+            a.Install(deform: true);
+            window.ChangeAvatar(a.root);
+            window.LoadPreset(Preset(p => p.widthFactor = 1.6f));   // builds a flat eye
+
+            window.ApplyToReused();
+
+            Assert.IsTrue(a.Marker.hiddenRenderers[0].reshaded);
+            Assert.AreEqual(1.6f, a.Marker.widthFactor);
+        }
+
+        [Test]
+        public void ANewSizeForEyesInTheFaceMeshKeepsThemThere()
+        {
+            a.Dispose();
+            a = new TestAvatar(blink: true);
+            a.eye.SetOverrideTag(EyeBlink.ShaderTag, "1");
+            var opt = a.Options(); opt.reactToBlink = true;
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            window.ChangeAvatar(a.root);
+            window.LoadPreset(Preset(p => p.widthFactor = 1.6f));   // the tick is off in it
+
+            window.ApplyToReused();
+
+            Assert.IsTrue(a.Marker.hiddenRenderers[0].joined);
+            Assert.AreEqual(1.6f, a.Marker.widthFactor);
+        }
+
+        [Test]
+        public void AFailedApplyHidesTheOldEyesAgain()
+        {
+            a.Install();
+            window.ChangeAvatar(a.root);
+            window.LoadPreset(Preset(p => p.material = null));
+            window.ShowOriginals(true);
+
+            window.Install();
+
+            Assert.IsNotNull(a.Marker);
+            Assert.AreEqual(100f, a.Weight("DocMe_HideEyes"));
+        }
+
+        [Test]
+        public void ARebuildEndsTheViewFirst()
+        {
+            a.Install(deform: true);
+            window.ChangeAvatar(a.root);
+            window.ShowOriginals(true);
+
+            EyeReapplyHandler.Rebuild(a.root, out bool ok);
+            Assert.IsTrue(ok);
+            window.EndTemporaryViews();
+
+            Assert.AreEqual(a.Marker.hiddenRenderers[0].modifiedMesh, a.body.sharedMesh);
+            CollectionAssert.AreEqual(new[] { a.face, a.eye }, a.body.sharedMaterials);
+        }
+
+        [Test]
+        public void PresetsHoldEverySettingOfTheLook()
+        {
+            a.eye.SetOverrideTag(EyeBlink.ShaderTag, "1");
+            window.LoadPreset(Preset(p =>
+            {
+                p.deleteOriginal = true; p.sinkIntoHead = false; p.dropBackFaces = false; p.evenEyeShapes = 2; p.reactToBlink = true;
+                p.rollMode = EyeInstallerCore.RollSame; p.rollOffset = 15f;
+            }));
+
+            var opt = window.BuildOptions();
+            Assert.IsTrue(opt.deleteOriginal);
+            Assert.IsFalse(opt.sinkIntoHead);
+            Assert.IsFalse(opt.dropBackFaces);
+            Assert.AreEqual(2, opt.evenEyeShapes);
+            Assert.IsTrue(opt.reactToBlink);
+            Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "L" }, opt));
+            Assert.AreEqual(15f, EyeInstallerCore.RollFor(new EyeData { label = "R" }, opt), "older versions rolled both the same way");
+
+            window.LoadPreset(Preset());
+            opt = window.BuildOptions();
+            Assert.IsFalse(opt.deleteOriginal || opt.reactToBlink);
+            Assert.IsTrue(opt.sinkIntoHead && opt.dropBackFaces);
+            Assert.AreEqual(EyeInstallerCore.RollMirror, opt.rollMode);
+        }
+
+        [Test]
+        public void AClickOnTheFaceIsNoEye()
+        {
+            int face = a.AddPart(new Vector3(0f, 1.3f, 0.07f), 0.1f, 46, 0);
+            window.ChangeAvatar(a.root);
+
+            window.AddClick("L", new IslandPick { renderer = a.body, vertex = face });
+            Assert.IsFalse(window.Clicked("L"));
+
+            window.AddClick("L", new IslandPick { renderer = a.body, vertex = TestFace.LeftEye });
+            Assert.IsTrue(window.Clicked("L"));
+        }
+    }
+}

@@ -123,6 +123,9 @@ msgstr "Fix left eye"
 msgid "eyes.pick.right.fix"
 msgstr "Fix right eye"
 
+msgid "eyes.pick.face"
+msgstr "That part is too big to be an eye, so it's probably the face. Click the iris."
+
 msgid "look.title"
 msgstr "How should the new eyes look?"
 
@@ -467,6 +470,9 @@ msgstr "Nothing changed. Pick an eye material first."
 
 msgid "apply.failed.error"
 msgstr "Nothing changed. Installing stopped on an error, and the Console has the details."
+
+msgid "apply.oneEye"
+msgstr "Installed, but one of the avatar's own eyes wasn't found. Click it on page 2, then apply again."
 
 msgid "apply.noBlink"
 msgstr "Eyes installed, but they can't react to blinking. Check the Eyelids in the VRC Avatar Descriptor, or pick Flat eye in the socket."

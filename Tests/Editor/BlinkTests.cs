@@ -166,7 +166,7 @@ namespace DocMe.EyeInstaller.Tests
             Undo.PerformUndo();
             IsOriginal("after undo");
             Undo.PerformRedo();
-            Assert.AreSame(mesh, a.body.sharedMesh);
+            Assert.AreEqual(mesh, a.body.sharedMesh);
             CollectionAssert.AreEqual(rig, a.body.bones);
             Assert.AreEqual(a.eye, a.body.sharedMaterials.Last());
             AssertLids(0f, 0f, "after redo");
@@ -186,7 +186,7 @@ namespace DocMe.EyeInstaller.Tests
 
             Assert.AreEqual(Result.NoEyes, EyeInstallerCore.Apply(a.root, () => new List<EyeData>(), React(deform), out _));
 
-            Assert.AreSame(mesh, a.body.sharedMesh);
+            Assert.AreEqual(mesh, a.body.sharedMesh);
             Assert.AreEqual(a.eye, a.body.sharedMaterials.Last());
             Assert.AreEqual(files, a.NewMeshFiles().Count);
         }
@@ -204,6 +204,77 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(ok);
             Set("Blink", 100f);
             AssertLids(1f, 1f, "after the rebuild");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheOriginalEyesShowOnTheirOwnMeshAndBones(bool eyesOnFace)
+        {
+            a = new TestAvatar(blink: true, eyesOnFace: eyesOnFace);
+            var bones = a.body.bones;
+            var eyes = a.Detect();
+            var clicks = new[] { ("L", TestFace.LeftEye), ("R", TestFace.RightEye) }.ToDictionary(c => c.Item1,
+                c => new List<HideIslands.IslandPick> { new HideIslands.IslandPick { renderer = a.body, vertex = c.Item2 } });
+            EyeInstallerCore.AddPicks(a.root, eyes, clicks, null);
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Install(a.root, eyes, React(false)));
+            var mesh = a.body.sharedMesh;
+            var rig = a.body.bones;
+            Assert.AreEqual(eyesOnFace ? 3 : 1, bones.Length);
+            Assert.AreEqual(3, rig.Length);
+            var view = new OriginalsView();
+
+            view.Show(a.root);
+            Assert.AreEqual(a.source, a.body.sharedMesh);
+            CollectionAssert.AreEqual(bones, a.body.bones);
+            CollectionAssert.AreEqual(new[] { a.face }, a.body.sharedMaterials);
+
+            view.End();
+            Assert.AreEqual(mesh, a.body.sharedMesh);
+            CollectionAssert.AreEqual(rig, a.body.bones);
+            CollectionAssert.AreEqual(new[] { a.face, a.eye }, a.body.sharedMaterials);
+            Assert.AreEqual(100f, a.Weight("DocMe_HideEyes"));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OneEyeIsReportedWithBlinkingToo(bool deform)
+        {
+            a = new TestAvatar(blink: true);
+            Assert.AreEqual(Result.InstalledOneEye, EyeInstallerCore.Install(a.root, a.Detect().Take(1).ToList(), React(deform)));
+        }
+
+        [TestCase(0)]
+        [TestCase(3)]
+        public void AReusedEyeThatReactsStaysInPlaceWithShapesOn(int even)
+        {
+            a = new TestAvatar(blink: true);
+            var eyes = Enumerable.Range(TestFace.LeftEye, 2 * TestFace.EyeSize).ToArray();
+            var moves = new Vector3[a.source.vertexCount];
+            foreach (int i in eyes) moves[i] = new Vector3(0.001f, 0.004f, 0f);
+            a.source.AddBlendShapeFrame("Smile", 100f, moves, null, null);
+            Set("Smile", 60f);
+            Set("Blink", 40f);
+            var before = a.Posed(eyes);
+            var opt = React(true); opt.widthFactor = opt.heightFactor = 1f; opt.evenEyeShapes = even;
+
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Install(a.root, a.Detect(), opt));
+
+            var after = a.Posed(eyes);
+            for (int i = 0; i < eyes.Length; i++) Assert.Less(Vector2.Distance(before[i], after[i]), 1e-5f);
+            AssertLids(0f, 0f, "at rest");
+            Set("Blink", 100f);
+            AssertLids(0.6f, 0.6f, "from the rest on");
+        }
+
+        [Test]
+        public void ANewSkinMaterialSurvivesRemove()
+        {
+            a = new TestAvatar(blink: true);
+            Install(false);
+            var tan = a.Keep(new Material(a.face) { name = "Tan" });
+            a.body.sharedMaterials = new[] { tan, a.eye };
+            EyeInstallerCore.Revert(a.root);
+            CollectionAssert.AreEqual(new[] { tan }, a.body.sharedMaterials);
         }
 
         [TestCase(false)]
