@@ -251,7 +251,11 @@ namespace DocMe.EyeInstaller
             opt = Run(avatar, eyes, opt, sink);
             variant = sink.variant;
             EditorUtility.SetDirty(avatar);
-            AssetDatabase.SaveAssets();
+
+            // Only the files of this install. The creator's other unsaved changes are theirs to save.
+            foreach (var h in marker.hiddenRenderers) SaveFile(h.modifiedMesh);
+            foreach (var c in marker.createdEyes) if (c.go != null) SaveFile(c.go.GetComponent<MeshFilter>().sharedMesh);
+            SaveFile(variant);
 
             bool one = sink.found.Count < 2;
             if (opt.deformWithFace)
@@ -268,6 +272,8 @@ namespace DocMe.EyeInstaller
             if (one) return InstallResult.InstalledOneEye;
             return opt.reactToBlink && !sink.reacts ? InstallResult.InstalledNoBlink : InstallResult.Installed;
         }
+
+        static void SaveFile(Object asset) { if (asset != null) AssetDatabase.SaveAssetIfDirty(asset); }
 
         /// <summary>Moves and sizes the placed eyes without building them again.</summary>
         public static void Refit(GameObject avatar, Options opt)
@@ -1132,7 +1138,6 @@ namespace DocMe.EyeInstaller
 
             Undo.DestroyObjectImmediate(marker);
             EditorUtility.SetDirty(avatar);
-            AssetDatabase.SaveAssets();
         }
 
     }

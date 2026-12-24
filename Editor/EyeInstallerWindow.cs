@@ -1380,7 +1380,7 @@ namespace DocMe.EyeInstaller
             p.horizontalOffset = horizontalOffset; p.rollOffset = rollOffset;
             p.rollRightOffset = rollRightOffset; p.rollMode = rollMode; p.angleOut = angleOut; p.angleUp = angleUp; p.pupil = pupil;
             EditorUtility.SetDirty(p);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(p);
             log = L.Text("preset.saved", p.name);
         }
 
