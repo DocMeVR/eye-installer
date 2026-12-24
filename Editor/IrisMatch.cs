@@ -22,8 +22,10 @@ namespace DocMe.EyeInstaller
 
         /// <summary>Copies of the eyes that stand on the avatar's irises, or null when one of them has none that can be
         /// matched. An eye with clicks takes the clicked part.</summary>
-        public static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only = null)
+        /// <param name="eyeballs">there is no match because the irises are painted on eyeballs</param>
+        public static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only, out bool eyeballs)
         {
+            eyeballs = false;
             var root = avatar.transform;
             eyes = eyes.Where(d => d.bone != null).ToList();
             if (eyes.Count == 0) return null;
@@ -43,7 +45,7 @@ namespace DocMe.EyeInstaller
                 Vector3 middle = At(d);
                 var near = meshes.SelectMany(m => m.Near(d, middle, apart)).ToList();
                 var fit = EyeIris.Find(near, Vector3.zero, apart, d.HasSeed ? Clicked(near, d) : null);
-                if (fit == null) return null;
+                if (fit == null) { eyeballs = near.Any(p => EyeIris.IsBall(p, apart)); return null; }
 
                 var eye = d.Copy();
                 eye.centerWorld = middle + d.outwardWorld * fit.centre.x + d.upWorld * fit.centre.y + d.forwardWorld * fit.centre.z;

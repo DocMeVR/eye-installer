@@ -45,7 +45,7 @@ namespace DocMe.EyeInstaller
         {
             var found = new List<IrisFit>();
             foreach (var piece in clicked ?? pieces)
-                if ((clicked != null ? piece.points.Length >= 8 : CouldBeIris(piece, bone, apart)) && Measure(piece, apart) is IrisFit fit) found.Add(fit);
+                if ((clicked != null ? piece.points.Length >= 8 : CouldBeIris(piece, bone, apart)) && !IsBall(piece, apart) && Measure(piece, apart) is IrisFit fit) found.Add(fit);
             if (clicked != null) return found.OrderByDescending(f => f.halfHeight).FirstOrDefault();
             return found.OrderByDescending(f => f.centre.z).FirstOrDefault(f => Cover(pieces, f, apart) < MaxCover);
         }
@@ -62,6 +62,30 @@ namespace DocMe.EyeInstaller
             // where no highlight outside the middle came past 0.064.
             float at = new Vector2(away.x / iris.width, away.y).magnitude / iris.halfHeight, front = Vector3.Dot(away, iris.normal) / height;
             return at < 1f && front > -0.25f && front < (at < 0.45f ? 0.15f : 0.07f);
+        }
+
+        /// <summary>An eyeball: a big piece round the eye bone that bulges out of the face like a ball.</summary>
+        public static bool IsBall(IrisPiece piece, float apart)
+        {
+            if (!piece.drawn || piece.points.Length < 20) return false;
+            Bounds(piece.points, out var low, out var high);
+            Vector3 size = high - low;
+            float across = Mathf.Max(size.x, size.y);
+            if (across < 0.25f * apart || ((Vector2)(low + high)).magnitude > 0.9f * apart || FrontShare(piece) < 0.4f) return false;
+
+            // The sphere through all points, least squares: p·p = 2 centre·p + (radius² - centre²)
+            var m = new double[4, 5];
+            foreach (var point in piece.points)
+            {
+                Vector3 p = point / apart;
+                var row = new[] { 2.0 * p.x, 2.0 * p.y, 2.0 * p.z, 1.0, p.sqrMagnitude };
+                for (int i = 0; i < 4; i++) for (int j = 0; j < 5; j++) m[i, j] += row[i] * row[j];
+            }
+            var sphere = Solve(m);
+            var centre = new Vector3((float)sphere[0], (float)sphere[1], (float)sphere[2]) * apart;
+            float radius = Mathf.Sqrt(Mathf.Max(0f, (float)sphere[3] * apart * apart + centre.sqrMagnitude));
+            if (radius <= 0f || across < 1.3f * radius || high.z - centre.z < 0.8f * radius) return false;
+            return piece.points.Average(p => Mathf.Abs((p - centre).magnitude / radius - 1f)) < 0.05f;
         }
 
         static bool CouldBeIris(IrisPiece piece, Vector3 bone, float apart)

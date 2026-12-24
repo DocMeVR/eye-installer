@@ -29,7 +29,11 @@ The live preview and *Show the original eyes* switch off by themselves before yo
 
 ### Matching the avatar's iris
 
-With **Match the avatar's iris** on, the new eye takes the size, shape and angle of the iris the avatar already has, so an oval iris stays oval while the pupil keeps its own shape. The size and position settings come on top of that. Eyes without a shape setting of their own take only the size, place and angle, and an avatar with its iris painted on the eyeball gets a round eye. The window tells you when either happens.
+With **Match the avatar's iris** on, the new eye takes the size, shape and angle of the iris the avatar already has, so an oval iris stays oval while the pupil keeps its own shape. The size and position settings come on top of that. Eyes without a shape setting of their own take only the size, place and angle. The window tells you when that happens.
+
+**Roundness** goes from the shape of the iris at 0 to a circle at 1, for an iris that looks stretched with the new eye in it.
+
+Some avatars have their irises painted on eyeballs. There the new eye needs an eye socket behind the lids, which most of these avatars don't have, so the window warns you.
 
 Turn it off to get the round eye of older versions. Avatars you installed before keep the eyes they have.
 

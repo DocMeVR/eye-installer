@@ -22,6 +22,7 @@ namespace DocMe.EyeInstaller
         public int evenEyeShapes;
         public bool reactToBlink;
         public bool matchIris;      // off for installs made before it existed
+        public float roundness;
         public Material variant;    // the avatar's own variant of the material, with the iris's shape
         public List<SkinnedMeshRenderer> eyeRenderers = new List<SkinnedMeshRenderer>();
         public List<DocMePick> picks = new List<DocMePick>();

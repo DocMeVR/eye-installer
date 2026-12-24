@@ -186,6 +186,15 @@ msgstr "The new eye takes the size, shape and angle of the avatar's own iris. Th
 msgid "look.matchIris.none"
 msgstr "This avatar has no iris the eye can copy, so the eye is round."
 
+msgid "look.matchIris.eyeballs"
+msgstr "This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids, so it won't fit well here."
+
+msgid "look.roundness"
+msgstr "Roundness"
+
+msgid "look.roundness.tip"
+msgstr "0 keeps the shape of the avatar's iris, 1 makes the eye a circle."
+
 msgid "look.matchIris.round"
 msgstr "This eye is always round. It only takes the size, place and angle."
 

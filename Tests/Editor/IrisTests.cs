@@ -97,6 +97,48 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsNull(EyeIris.Find(new[] { Disc(new Vector3(0f, 0.04f, 0.02f), 0.014f) }, Vector3.zero, Apart), "too far from the eye");
         }
 
+        /// <summary>A half ball that bulges out of the face, or a hollow one (the inside of a socket).</summary>
+        static IrisPiece Ball(Vector3 at, float radius, float flat = 1f, bool hollow = false)
+        {
+            const int rings = 6, corners = 16;
+            var points = new List<Vector3> { Vector3.forward };
+            for (int r = 1; r <= rings; r++)
+                for (int i = 0; i < corners; i++)
+                {
+                    float down = r * Mathf.PI / 2f / rings, a = i * 2f * Mathf.PI / corners;
+                    points.Add(new Vector3(Mathf.Cos(a) * Mathf.Sin(down), Mathf.Sin(a) * Mathf.Sin(down), Mathf.Cos(down)));
+                }
+            int At(int ring, int i) => ring == 0 ? 0 : 1 + (ring - 1) * corners + i % corners;
+            var triangles = new List<int>();
+            for (int r = 0; r < rings; r++)
+                for (int i = 0; i < corners; i++)
+                {
+                    if (r > 0) triangles.AddRange(new[] { At(r, i), At(r, i + 1), At(r + 1, i) });
+                    triangles.AddRange(new[] { At(r, i + 1), At(r + 1, i + 1), At(r + 1, i) });
+                }
+            float way = hollow ? -1f : 1f;
+            return new IrisPiece
+            {
+                points = points.Select(p => at + new Vector3(p.x, p.y, p.z * flat * way) * radius).ToArray(), vertices = Enumerable.Range(0, points.Count).ToArray(),
+                triangles = triangles.ToArray(), facing = points.Select(p => p.z).ToArray(),
+            };
+        }
+
+        [TestCase(0.05f)]
+        [TestCase(1f)]
+        [TestCase(30f)]
+        public void AnEyeballIsKnownByItsForm(float scale)
+        {
+            float apart = Apart * scale;
+            Vector3 bone = new Vector3(0f, 0.001f, -0.002f) * scale;
+            Assert.IsTrue(EyeIris.IsBall(Ball(bone, 0.02f * scale), apart));
+            Assert.IsFalse(EyeIris.IsBall(Ball(bone, 0.02f * scale, hollow: true), apart), "the inside of a socket");
+            Assert.IsFalse(EyeIris.IsBall(Ball(bone, 0.02f * scale, flat: 0.3f), apart), "a curved lens");
+            Assert.IsFalse(EyeIris.IsBall(Ball(bone, 0.004f * scale), apart), "a pearl");
+            Assert.IsFalse(EyeIris.IsBall(Disc(bone, 0.02f * scale), apart), "a flat iris");
+            Assert.IsFalse(EyeIris.IsBall(Square(bone, 0.02f * scale), apart), "a flat sheet");
+        }
+
         // Measured on real avatars, in iris heights: the iris's angles and width, then the piece's place and size.
         [TestCase(true, 12.5f, -9.0f, 0.76f, -0.042f, -0.071f, -0.036f, 0.208f, 0.316f, TestName = "The new eye replaces a pupil")]
         [TestCase(true, 10.1f, -8.0f, 0.87f, -0.082f, -0.021f, -0.077f, 0.262f, 0.342f, TestName = "The new eye replaces a pupil deep in the iris")]
@@ -186,6 +228,39 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(now.All(p => p.z < Depth - 0.01f), "the old irises are folded into the head");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheEyeGoesFromTheIrissShapeToACircleInsideIt(bool deform)
+        {
+            foreach (float round in new[] { 0f, 0.5f, 1f })
+            {
+                var options = Match(deform);
+                options.roundness = round;
+                EyeInstallerCore.Apply(a.root, a.Detect, options, out _);
+                Assert.IsTrue(a.Marker.matched);
+                Assert.AreEqual(round, EyeInstallerCore.FromRecipe(a.Marker.recipe).roundness);
+
+                float width = Mathf.Lerp(Width, 1f, round), half = Half * Width / width;   // as wide as the iris all along
+                var worn = deform ? a.body.sharedMaterials.Last() : Eye("L").GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.AreEqual(width, worn.GetFloat("_TE_EyeWidth"), 0.015f);
+                Assert.AreEqual(Taper * (1f - round), worn.GetFloat("_TE_EyeEgg"), 0.02f);
+                if (!deform) Assert.AreEqual(4f * half, Eye("L").lossyScale.y, 0.0008f);
+                else Assert.AreEqual(0.5f + 0.25f * 1.04f * Half / half, Enumerable.Range(left, 33).Max(i => a.body.sharedMesh.uv[i].y), 0.006f, "drawn smaller on the same surface");
+            }
+        }
+
+        [Test]
+        public void AnEyeThatIsAlwaysRoundIgnoresTheRoundness()
+        {
+            a.eye.shader = a.StencilShader();
+            Install();
+            Vector3 size = Eye("L").lossyScale;
+            var options = Match();
+            options.roundness = 1f;
+            EyeInstallerCore.Apply(a.root, a.Detect, options, out _);
+            Assert.Less(Vector3.Distance(size, Eye("L").lossyScale), 1e-6f);
+        }
+
         [Test]
         public void ATurnedIrisTurnsTheEye()
         {
@@ -248,6 +323,13 @@ namespace DocMe.EyeInstaller.Tests
             EyeInstallerCore.Refit(a.root, EyeInstallerCore.FromRecipe(a.Marker.recipe));
             Assert.Less(Vector3.Distance(at, Eye("L").position), 1e-5f);
             Assert.Less(Vector3.Distance(size, Eye("L").localScale), 1e-5f);
+
+            var round = Match();
+            round.roundness = 1f;
+            EyeInstallerCore.Apply(a.root, a.Detect, round, out _);
+            size = Eye("L").localScale;
+            EyeInstallerCore.Refit(a.root, EyeInstallerCore.FromRecipe(a.Marker.recipe));
+            Assert.Less(Vector3.Distance(size, Eye("L").localScale), 1e-5f);
         }
 
         [Test]
@@ -258,9 +340,37 @@ namespace DocMe.EyeInstaller.Tests
             Vector3 at = Eye("L").position, size = Eye("L").localScale;
             EyeInstallerCore.Apply(a.root, a.Detect, Match(), out _);
             Assert.IsFalse(a.Marker.matched);
+            Assert.IsFalse(a.Marker.eyeballs);
             Assert.AreEqual(a.eye, Eye("L").GetComponent<MeshRenderer>().sharedMaterial);
             Assert.Less(Vector3.Distance(at, Eye("L").position), 1e-6f);
             Assert.Less(Vector3.Distance(size, Eye("L").localScale), 1e-6f);
+        }
+
+        [Test]
+        public void PaintedEyeballsAreReported()
+        {
+            a.Dispose(); a = new TestAvatar();
+            foreach (float side in new[] { -1f, 1f })
+            {
+                const int corners = 16, rings = 5;
+                var v = new List<Vector3>(); var t = new List<int>();
+                for (int r = 0; r <= rings; r++)
+                    for (int i = 0; i < corners; i++)
+                    {
+                        float down = Mathf.Max(0.02f, r * Mathf.PI / 2f / rings), turn = i * 2f * Mathf.PI / corners;
+                        v.Add(new Vector3(side * 0.03f, 1.55f, 0.06f) + new Vector3(Mathf.Cos(turn) * Mathf.Sin(down), Mathf.Sin(turn) * Mathf.Sin(down), Mathf.Cos(down)) * 0.018f);
+                        if (r == rings) continue;
+                        int p = r * corners + i, q = r * corners + (i + 1) % corners;
+                        t.AddRange(new[] { p, p + corners, q, q, p + corners, q + corners });
+                    }
+                a.AddPart(v, t, side < 0f ? 1 : 2);
+            }
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Match());
+            Assert.IsFalse(preview.matched);
+            Assert.IsTrue(preview.eyeballs);
+            preview.Restore();
+            Install();
+            Assert.IsTrue(a.Marker.eyeballs);
         }
 
         [Test]

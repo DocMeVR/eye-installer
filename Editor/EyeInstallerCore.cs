@@ -64,6 +64,7 @@ namespace DocMe.EyeInstaller
             // The eye takes size, shape, place and angle of the avatar's own iris; the settings above come on top. Without
             // an iris to match, the eye is placed as before.
             public bool matchIris = false;
+            public float roundness;            // 0 = the iris's own shape, 1 = a circle
             // Moves the pupil from where the material has it: x toward the nose, y up, in shares of half the eye's height.
             public Vector2 pupil;
             // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
@@ -166,7 +167,7 @@ namespace DocMe.EyeInstaller
                 footprintScale = o.footprintScale, depthOffset = o.depthOffset, verticalOffset = o.verticalOffset,
                 horizontalOffset = o.horizontalOffset, rollOffset = o.rollOffset, evenEyeShapes = o.evenEyeShapes,
                 rollRightOffset = o.rollRightOffset, rollMode = o.rollMode, angleOut = o.angleOut, angleUp = o.angleUp,
-                reactToBlink = o.reactToBlink, matchIris = o.matchIris, variant = variant,
+                reactToBlink = o.reactToBlink, matchIris = o.matchIris, roundness = o.roundness, variant = variant,
             };
             if (o.eyeRenderers != null) r.eyeRenderers.AddRange(o.eyeRenderers);
             foreach (var d in eyes)
@@ -184,7 +185,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink, matchIris = r.matchIris, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
@@ -317,7 +318,7 @@ namespace DocMe.EyeInstaller
                 var eyes = EyeAvatarDetector.Detect(avatar, out _);
                 bool match = marker.recipe.matchIris;
                 if (match || marker.createdEyes.Exists(c => !eyes.Exists(d => d.label == c.label))) AddPicks(avatar, eyes, null, marker.recipe.picks);
-                return (match ? MatchIris(avatar, eyes, marker.recipe.material, marker.recipe.eyeRenderers) : null) ?? eyes;
+                return (match ? MatchIris(avatar, eyes, FromRecipe(marker.recipe), out _) : null) ?? eyes;
             }
             finally
             {
@@ -341,11 +342,25 @@ namespace DocMe.EyeInstaller
         }
 
         /// <summary>The eyes on the avatar's own irises, or null when there are none to match.</summary>
-        static List<EyeData> MatchIris(GameObject avatar, List<EyeData> eyes, Material material, List<SkinnedMeshRenderer> only)
+        static List<EyeData> MatchIris(GameObject avatar, List<EyeData> eyes, Options opt, out bool eyeballs)
         {
-            var matched = IrisMatch.Find(avatar, eyes, only);
-            if (matched != null) foreach (var d in matched) d.iris.picture = EyeMaterial.Picture(material, d.iris.width);
+            var matched = IrisMatch.Find(avatar, eyes, opt.eyeRenderers, out eyeballs);
+            if (matched == null) return null;
+            foreach (var d in matched)
+            {
+                if (EyeMaterial.TakesShape(opt.material)) Round(d, opt.roundness);
+                d.iris.picture = EyeMaterial.Picture(opt.material, d.iris.width);
+            }
             return matched;
+        }
+
+        /// <summary>Takes the eye from the iris's own shape (0) to a circle (1) that stays inside the iris.</summary>
+        static void Round(EyeData eye, float by)
+        {
+            float own = eye.iris.width, width = Mathf.Lerp(own, 1f, by);
+            if (own < 1f) eye.radiusWorld *= own / width;
+            eye.iris.width = width;
+            eye.iris.taper *= 1f - Mathf.Clamp01(by);
         }
 
         public class EyePreview
@@ -354,6 +369,7 @@ namespace DocMe.EyeInstaller
             public readonly List<GameObject> eyes = new List<GameObject>();
             public readonly List<Mesh> meshes = new List<Mesh>();
             public bool matched;               // the eyes stand on the avatar's own irises
+            public bool eyeballs;              // they could not: the irises are painted on eyeballs
             internal Material variant;
             public bool IsEmpty => hidden.Count == 0 && eyes.Count == 0;
 
@@ -425,12 +441,12 @@ namespace DocMe.EyeInstaller
             if (opt.reactToBlink && !sink.IsPreview) EyeBlink.TryFind(avatar, out sink.face, out sink.blinkShapes);
 
             IrisMatch iris = null;
-            if (opt.matchIris && opt.material != null && MatchIris(avatar, eyes, opt.material, opt.eyeRenderers) is List<EyeData> matched)
+            if (opt.matchIris && opt.material != null)
             {
-                eyes = matched;
-                iris = eyes[0].iris;
-                if (sink.IsPreview) sink.preview.matched = true;
-                else sink.marker.matched = true;
+                var matched = MatchIris(avatar, eyes, opt, out bool eyeballs);
+                if (matched != null) { eyes = matched; iris = eyes[0].iris; }
+                if (sink.IsPreview) { sink.preview.matched = matched != null; sink.preview.eyeballs = eyeballs; }
+                else { sink.marker.matched = matched != null; sink.marker.eyeballs = eyeballs; }
             }
             if (opt.material != null)
             {

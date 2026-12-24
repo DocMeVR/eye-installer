@@ -248,6 +248,18 @@ msgstr "新しい目がアバターの虹彩の大きさ、形、角度を引き
 msgid "look.matchIris.none"
 msgstr "このアバターには形を写せる虹彩がないので、目は丸くなります。"
 
+#. en: This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids, so it won't fit well here.
+msgid "look.matchIris.eyeballs"
+msgstr "このアバターの虹彩は眼球に描かれています。新しい目にはまぶたの奥に眼窩が必要なので、このままではうまく収まりません。"
+
+#. en: Roundness
+msgid "look.roundness"
+msgstr "丸み"
+
+#. en: 0 keeps the shape of the avatar's iris, 1 makes the eye a circle.
+msgid "look.roundness.tip"
+msgstr "0 で虹彩の形のまま、1 で真円になります。"
+
 #. en: This eye is always round. It only takes the size, place and angle.
 msgid "look.matchIris.round"
 msgstr "この目はいつも丸い形です。大きさ、位置、角度だけ合わせます。"

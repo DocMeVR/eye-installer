@@ -48,6 +48,7 @@ namespace DocMe.EyeInstaller
         public float eyeRadius = 0f; // unified iris radius measured at install (for consistent re-fit)
 
         public bool matched;         // the eyes stand on the avatar's own irises
+        public bool eyeballs;        // they could not: the irises are painted on eyeballs
 
         public DocMeEyeRecipe recipe = new DocMeEyeRecipe();
         public long appliedAt;       // ticks; orders re-apply against the hide tool
