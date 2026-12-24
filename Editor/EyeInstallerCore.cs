@@ -55,9 +55,10 @@ namespace DocMe.EyeInstaller
             public int evenEyeShapes = 0;
         }
 
-        public enum InstallResult { Installed, InstalledOriginalsVisible, NoEyes, NoEyeSurface, NoMaterial, Error }
+        public enum InstallResult { Installed, InstalledOriginalsVisible, InstalledOneEye, NoEyes, NoEyeSurface, NoMaterial, Error }
 
-        public static bool Succeeded(InstallResult r) => r == InstallResult.Installed || r == InstallResult.InstalledOriginalsVisible;
+        public static bool Succeeded(InstallResult r)
+            => r == InstallResult.Installed || r == InstallResult.InstalledOriginalsVisible || r == InstallResult.InstalledOneEye;
 
         /// <summary>What to tell the creator about a result, or null when there is nothing to say.</summary>
         public static string Message(InstallResult r)
@@ -65,6 +66,7 @@ namespace DocMe.EyeInstaller
             switch (r)
             {
                 case InstallResult.InstalledOriginalsVisible: return L.Text("apply.originalsVisible");
+                case InstallResult.InstalledOneEye: return L.Text("apply.oneEye");
                 case InstallResult.NoEyes: return L.Text("apply.failed.noEyes");
                 case InstallResult.NoEyeSurface: return L.Text("apply.failed.noSurface");
                 case InstallResult.NoMaterial: return L.Text("apply.failed.noMaterial");
@@ -138,7 +140,7 @@ namespace DocMe.EyeInstaller
         {
             var r = new DocMeEyeRecipe
             {
-                material = o.material, eyeMesh = o.eyeMesh,
+                version = DocMeEyeRecipe.Current, material = o.material, eyeMesh = o.eyeMesh,
                 hideOriginal = o.hideOriginal, inSocket = o.inSocket, deformWithFace = o.deformWithFace,
                 flattenEye = o.flattenEye, dropBackFaces = o.dropBackFaces, sinkIntoHead = o.sinkIntoHead,
                 deleteOriginal = o.deleteOriginal, widthFactor = o.widthFactor, heightFactor = o.heightFactor,
@@ -154,8 +156,9 @@ namespace DocMe.EyeInstaller
 
         public static Options FromRecipe(DocMeEyeRecipe r) => new Options
         {
-            material = r.material, eyeMesh = r.eyeMesh,
-            hideOriginal = r.hideOriginal, inSocket = r.inSocket, deformWithFace = r.deformWithFace,
+            material = r.material, eyeMesh = r.eyeMesh, hideOriginal = r.hideOriginal, deformWithFace = r.deformWithFace,
+            // Version 0 put the eye at the iris depth even with this off, so a rebuild leaves it there.
+            inSocket = r.inSocket || (r.version == 0 && r.hideOriginal),
             flattenEye = r.flattenEye, dropBackFaces = r.dropBackFaces, sinkIntoHead = r.sinkIntoHead,
             deleteOriginal = r.deleteOriginal, widthFactor = r.widthFactor, heightFactor = r.heightFactor,
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
@@ -163,6 +166,48 @@ namespace DocMe.EyeInstaller
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
+
+        /// <summary>Older installs rolled both eyes the same way. The window only knows mirrored and separate angles, so
+        /// that becomes separate angles with one value.</summary>
+        internal static void SplitSameRoll(ref int mode, float roll, ref float rightRoll)
+        {
+            if (mode != RollSame) return;
+            if (Mathf.Abs(roll) < 1e-4f) { mode = RollMirror; return; }
+            mode = RollIndependent;
+            rightRoll = roll;
+        }
+
+        /// <summary>Gives every eye its clicks: the creator's own ones, or the saved ones of the install for an eye without
+        /// any. A clicked eye that has no bone joins the list. Returns how many saved picks hit nothing any more.</summary>
+        internal static int AddPicks(GameObject avatar, List<EyeData> eyes, Dictionary<string, List<IslandPick>> clicks, List<DocMePick> saved)
+        {
+            var cache = new SourceModel.BakeCache();
+            int lost = 0;
+            foreach (var label in new[] { "L", "R" })
+            {
+                var seeds = new List<IslandPick>();
+                if (clicks != null && clicks.TryGetValue(label, out var own)) seeds.AddRange(own);
+                if (seeds.Count == 0 && saved != null)
+                    foreach (var p in saved)
+                    {
+                        if (p.label != label) continue;
+                        if (SourceModel.TryResolve(avatar, p, cache, out var seed)) seeds.Add(seed); else lost++;
+                    }
+                if (seeds.Count == 0) continue;
+
+                var d = eyes.Find(e => e.label == label);
+                if (d == null)
+                {
+                    d = EyeAvatarDetector.FromClicks(avatar, label, seeds, eyes.Count > 0 ? eyes[0] : null);
+                    if (d == null) { lost += seeds.Count; continue; }
+                    eyes.Insert(label == "L" ? 0 : eyes.Count, d);
+                    EyeAvatarDetector.UnifyEyeSize(eyes);
+                    EyeAvatarDetector.SymmetrizeCenters(avatar, eyes);
+                }
+                d.seeds = seeds;
+            }
+            return lost;
+        }
 
         static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt)
         {
@@ -176,14 +221,85 @@ namespace DocMe.EyeInstaller
             marker.forwardOffset = opt.depthOffset;
             marker.verticalOffset = opt.verticalOffset;
 
-            Run(avatar, eyes, opt, new Sink { marker = marker });
+            var sink = new Sink { marker = marker };
+            Run(avatar, eyes, opt, sink);
             EditorUtility.SetDirty(avatar);
             AssetDatabase.SaveAssets();
 
             if (opt.deformWithFace)
-                return marker.hiddenRenderers.Exists(h => h.reshaded) ? InstallResult.Installed : InstallResult.NoEyeSurface;
+            {
+                if (!marker.hiddenRenderers.Exists(h => h.reshaded)) return InstallResult.NoEyeSurface;
+                return sink.found.Count < 2 ? InstallResult.InstalledOneEye : InstallResult.Installed;
+            }
             if (marker.createdEyes.Count == 0) return InstallResult.NoEyes;
-            return opt.hideOriginal && marker.hiddenRenderers.Count == 0 ? InstallResult.InstalledOriginalsVisible : InstallResult.Installed;
+            if (opt.hideOriginal && marker.hiddenRenderers.Count == 0) return InstallResult.InstalledOriginalsVisible;
+            bool one = marker.createdEyes.Count < 2 || (opt.hideOriginal && sink.found.Count < 2);
+            return one ? InstallResult.InstalledOneEye : InstallResult.Installed;
+        }
+
+        /// <summary>Moves and sizes the placed eyes without building them again.</summary>
+        public static void Refit(GameObject avatar, Options opt)
+        {
+            var marker = avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
+            if (marker == null || opt == null) return;
+
+            var eyes = DetectUnderInstall(avatar, marker);
+            if (marker.eyeRadius > 0f) foreach (var d in eyes) d.radiusWorld = marker.eyeRadius;
+
+            const string undo = "Fine-tune DocMe Eyes";
+            Undo.RecordObject(marker, undo);
+            marker.widthFactor = marker.recipe.widthFactor = opt.widthFactor;
+            marker.heightFactor = marker.recipe.heightFactor = opt.heightFactor;
+            marker.forwardOffset = marker.recipe.depthOffset = opt.depthOffset;
+            marker.verticalOffset = marker.recipe.verticalOffset = opt.verticalOffset;
+            marker.recipe.horizontalOffset = opt.horizontalOffset;
+
+            foreach (var c in marker.createdEyes)
+            {
+                var d = c.go != null ? eyes.Find(e => e.label == c.label) : null;
+                if (d == null) continue;
+                Undo.RecordObject(c.go.transform, undo);
+                ApplyFit(c.go.transform, d, opt, c.depth);
+                if (marker.appliedAt == 0) RefreshGazeBias(c.go, d, opt);   // no recipe, so the angle may be new
+            }
+            EditorUtility.SetDirty(avatar);
+        }
+
+        /// <summary>Finds the eyes on the avatar's own meshes, the way the install saw them. On the installed mesh the old
+        /// eyes are folded into the head or gone, and the centre would be off.</summary>
+        static List<EyeData> DetectUnderInstall(GameObject avatar, DocMeEyeInstall marker)
+        {
+            var worn = new List<(SkinnedMeshRenderer renderer, Mesh mesh, float[] weights)>();
+            void Uncover(SkinnedMeshRenderer r, Mesh own)
+            {
+                if (r == null || r.sharedMesh == null || own == null) return;
+                if (!worn.Exists(w => w.renderer == r))
+                {
+                    var weights = new float[r.sharedMesh.blendShapeCount];
+                    for (int i = 0; i < weights.Length; i++) weights[i] = r.GetBlendShapeWeight(i);
+                    worn.Add((r, r.sharedMesh, weights));
+                }
+                r.sharedMesh = own;
+            }
+
+            var hide = avatar.GetComponent<DocMeIslandHide>();
+            try
+            {
+                if (hide != null) foreach (var e in hide.entries) Uncover(e.renderer, e.originalMesh);
+                foreach (var h in marker.hiddenRenderers) Uncover(h.renderer, h.originalMesh);
+                var eyes = EyeAvatarDetector.Detect(avatar, out _);
+                if (marker.createdEyes.Exists(c => !eyes.Exists(d => d.label == c.label))) AddPicks(avatar, eyes, null, marker.recipe.picks);
+                return eyes;
+            }
+            finally
+            {
+                foreach (var (r, mesh, weights) in worn)
+                {
+                    r.sharedMesh = mesh;
+                    for (int i = 0; i < weights.Length; i++)
+                        if (r.GetBlendShapeWeight(i) != weights[i]) r.SetBlendShapeWeight(i, weights[i]);
+                }
+            }
         }
 
         /// <summary>Same result as Install, but nothing is saved or recorded: meshes stay in memory and the
@@ -209,11 +325,7 @@ namespace DocMe.EyeInstaller
                 {
                     if (h.renderer != null)
                     {
-                        if (!string.IsNullOrEmpty(h.blendShapeName) && h.renderer.sharedMesh != null)
-                        {
-                            int idx = h.renderer.sharedMesh.GetBlendShapeIndex(h.blendShapeName);
-                            if (idx >= 0) h.renderer.SetBlendShapeWeight(idx, 0f);
-                        }
+                        SetShape(h.renderer, h.blendShapeName, 0f);
                         if (h.originalMesh != null) h.renderer.sharedMesh = h.originalMesh;
                         if (HasMaterials(h.originalMaterials)) h.renderer.sharedMaterials = h.originalMaterials;
                     }
@@ -230,6 +342,7 @@ namespace DocMe.EyeInstaller
         {
             public DocMeEyeInstall marker;
             public EyePreview preview;
+            public readonly HashSet<string> found = new HashSet<string>();   // eyes whose own geometry was hidden or reused
             public bool IsPreview => marker == null;
 
             public void Commit(Mesh work)
@@ -258,10 +371,10 @@ namespace DocMe.EyeInstaller
                 EyeAvatarDetector.UnifyEyeSize(eyes); // a clicked iris may refine the radius; keep both equal
             }
 
-            // Fallback depth where we couldn't measure an iris (e.g. hide disabled).
+            // The iris depth is unknown when no iris was hidden.
             foreach (var d in eyes)
-                if (!placeDepth.ContainsKey(d))
-                    placeDepth[d] = opt.inSocket ? d.frontDepthWorld * 0.5f : d.frontDepthWorld;
+                if (!opt.inSocket) placeDepth[d] = d.frontDepthWorld;
+                else if (!placeDepth.ContainsKey(d)) placeDepth[d] = d.frontDepthWorld * 0.5f;
 
             // Both eyes share one depth so they sit at the same plane (mirror symmetry).
             if (placeDepth.Count > 0)
@@ -278,7 +391,7 @@ namespace DocMe.EyeInstaller
             foreach (var d in eyes)
             {
                 if (d.bone == null) continue;
-                var placed = opt.eyeMesh != null ? Object.Instantiate(opt.eyeMesh) : EyeQuadFactory.Create();
+                var placed = opt.eyeMesh != null ? EyeQuadFactory.Copy(opt.eyeMesh) : EyeQuadFactory.Create();
                 placed.name = (opt.eyeMesh != null ? opt.eyeMesh.name : "DocMe_EyeQuad") + "_" + d.label;
                 WriteGazeBias(placed, d, opt);
                 sink.Commit(placed);
@@ -308,6 +421,10 @@ namespace DocMe.EyeInstaller
                     ? opt.eyeRenderers
                     : avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true);
 
+            // The smallest iris to look for: 10 mm on a person-sized avatar, less on a small one.
+            float scale = EyeAvatarDetector.Scale(avatar), smallest = 0.010f * scale;
+            if (eyes.Count == 2) smallest = Mathf.Min(smallest, Vector3.Distance(eyes[0].centerWorld, eyes[1].centerWorld) * 0.25f);
+
             foreach (var d in eyes)
             {
                 if (d.HasSeed)
@@ -330,7 +447,7 @@ namespace DocMe.EyeInstaller
                 else
                 {
                     // Auto: small fully-contained islands in the iris footprint, on every body mesh.
-                    float footprint = Mathf.Max(d.radiusWorld * opt.footprintScale, 0.010f);
+                    float footprint = Mathf.Max(d.radiusWorld * opt.footprintScale, smallest);
                     foreach (var smr in autoRenderers)
                     {
                         // activeSelf, not activeInHierarchy: respects a mesh the user disabled, but
@@ -339,7 +456,7 @@ namespace DocMe.EyeInstaller
                         var mesh = smr.sharedMesh;
                         if (mesh == null || !mesh.isReadable) continue;
 
-                        var verts = EyeIslands.SelectEyeVerts(smr, d.centerWorld, d.forwardWorld, footprint, out float irisDepth);
+                        var verts = EyeIslands.SelectEyeVerts(smr, d.centerWorld, d.forwardWorld, footprint, out float irisDepth, scale);
                         if (verts.Count == 0) continue;
                         Add(smr, d, verts);
                         depthSum[d] = (depthSum.TryGetValue(d, out var s) ? s : 0f) + irisDepth * verts.Count;
@@ -356,9 +473,7 @@ namespace DocMe.EyeInstaller
             var depthSum = new Dictionary<EyeData, float>();
             var depthCnt = new Dictionary<EyeData, int>();
             var perRenderer = GatherSelections(avatar, eyes, opt, depthSum, depthCnt);
-
-            var anim = avatar.GetComponentInChildren<Animator>();
-            var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            var head = EyeAvatarDetector.HumanBone(avatar, HumanBodyBones.Head);
 
             foreach (var kv in perRenderer)
                 CollapseRenderer(kv.Key, kv.Value, sink, opt, head);
@@ -375,25 +490,32 @@ namespace DocMe.EyeInstaller
             if (eyes.Count > 0) sink.EyeRadius(eyes[0].radiusWorld);
 
             if (perRenderer.Count == 0) return;
-
-            var anim = avatar.GetComponentInChildren<Animator>();
-            var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            var head = EyeAvatarDetector.HumanBone(avatar, HumanBodyBones.Head);
 
             foreach (var kv in perRenderer)
             {
                 var smr = kv.Key;
                 var src = smr.sharedMesh;
 
+                // Each click on an eye is its own selection.
+                var parts = new Dictionary<EyeData, HashSet<int>>();
+                foreach (var (eye, verts) in kv.Value)
+                {
+                    if (!parts.TryGetValue(eye, out var all)) parts[eye] = all = new HashSet<int>();
+                    all.UnionWith(verts);
+                }
+
                 // Largest island per eye is the canvas; smaller overlay pieces (highlights) get hidden
                 // rather than flattened on top of it.
                 var canvas = new List<(EyeData eye, List<int> verts)>();
                 var canvasVerts = new HashSet<int>();
                 var extras = new List<List<int>>();
-                foreach (var (eye, verts) in kv.Value)
+                foreach (var part in parts)
                 {
-                    var islands = MeshIslands.SplitIslands(smr, verts);
+                    var islands = MeshIslands.SplitIslands(smr, new List<int>(part.Value));
                     if (islands.Count == 0) continue;
-                    canvas.Add((eye, islands[0]));
+                    canvas.Add((part.Key, islands[0]));
+                    sink.found.Add(part.Key.label);
                     canvasVerts.UnionWith(islands[0]);
                     for (int i = 1; i < islands.Count; i++) extras.Add(islands[i]);
                 }
@@ -413,7 +535,8 @@ namespace DocMe.EyeInstaller
                     {
                         Vector3? sinkPos = null;
                         if (opt.sinkIntoHead && MeshIslands.TryGetBoneBindPosition(smr, head, out var hp)) sinkPos = hp;
-                        if (MeshIslands.AddHideShape(work, extras, HideShape, default, 2f, sinkPos)) hideShape = HideShape;
+                        string free = FreeShapeName(work);
+                        if (MeshIslands.AddHideShape(work, extras, free, default, 2f, sinkPos)) hideShape = free;
                     }
                 }
 
@@ -438,8 +561,22 @@ namespace DocMe.EyeInstaller
 
                 smr.sharedMesh = work;
                 smr.sharedMaterials = newMats;
-                if (hideShape != null) smr.SetBlendShapeWeight(work.GetBlendShapeIndex(hideShape), 100f);
+                SetShape(smr, hideShape, 100f);
             }
+        }
+
+        // The preview of an installed avatar builds on a mesh that already has the shape.
+        static string FreeShapeName(Mesh mesh)
+        {
+            string name = HideShape;
+            for (int i = 2; mesh.GetBlendShapeIndex(name) >= 0; i++) name = HideShape + "_" + i;
+            return name;
+        }
+
+        internal static void SetShape(SkinnedMeshRenderer r, string shape, float weight)
+        {
+            int i = r.sharedMesh != null && !string.IsNullOrEmpty(shape) ? r.sharedMesh.GetBlendShapeIndex(shape) : -1;
+            if (i >= 0) r.SetBlendShapeWeight(i, weight);
         }
 
         static void CollapseRenderer(SkinnedMeshRenderer smr, List<(EyeData eye, List<int> verts)> selections,
@@ -453,6 +590,7 @@ namespace DocMe.EyeInstaller
             foreach (var (eye, idx) in selections) islands.Add(idx);
 
             bool ok;
+            string hideShape = null;
             if (opt.deleteOriginal)
             {
                 ok = MeshIslands.RemoveIslandTriangles(work, islands);
@@ -461,7 +599,8 @@ namespace DocMe.EyeInstaller
             {
                 Vector3? sinkPos = null;
                 if (opt.sinkIntoHead && MeshIslands.TryGetBoneBindPosition(smr, head, out var hp)) sinkPos = hp;
-                ok = MeshIslands.AddHideShape(work, islands, HideShape, default, 2f, sinkPos);
+                hideShape = FreeShapeName(work);
+                ok = MeshIslands.AddHideShape(work, islands, hideShape, default, 2f, sinkPos);
             }
             if (!ok) { Object.DestroyImmediate(work); return; }
 
@@ -471,11 +610,12 @@ namespace DocMe.EyeInstaller
                 renderer = smr,
                 originalMesh = src,
                 modifiedMesh = work,
-                blendShapeName = opt.deleteOriginal ? null : HideShape,
+                blendShapeName = hideShape,
             });
+            foreach (var (eye, _) in selections) sink.found.Add(eye.label);
 
             smr.sharedMesh = work;
-            if (!opt.deleteOriginal) smr.SetBlendShapeWeight(work.GetBlendShapeIndex(HideShape), 100f);
+            SetShape(smr, hideShape, 100f);
         }
 
 
@@ -686,6 +826,24 @@ namespace DocMe.EyeInstaller
         /// not null. Writing it would leave the renderer with no materials.</summary>
         internal static bool HasMaterials(Material[] m) => m != null && m.Length > 0;
 
+        /// <summary>The materials for the original mesh of a reshaded renderer, with every swap the creator made since the
+        /// install.</summary>
+        internal static Material[] OriginalMaterials(DocMeEyeInstall.HiddenRenderer h)
+        {
+            var result = (Material[])h.originalMaterials.Clone();
+            if (h.renderer.sharedMesh != h.originalMesh) CopySwaps(h.modifiedMaterials, h.renderer.sharedMaterials, result);
+            return result;
+        }
+
+        /// <summary>Puts every material that differs between two lists of one length into a third. The last of the lists is
+        /// the new eye and stays out.</summary>
+        internal static void CopySwaps(Material[] before, Material[] after, Material[] into)
+        {
+            if (!HasMaterials(before) || before.Length != after.Length) return;
+            for (int i = 0; i < into.Length && i < after.Length - 1; i++)
+                if (after[i] != before[i]) into[i] = after[i];
+        }
+
         /// <summary>Takes the eyes off. The meshes they used stay on disk, so Undo can bring the install back; a later
         /// editor session deletes the ones nothing uses.</summary>
         public static void Revert(GameObject avatar)
@@ -707,11 +865,11 @@ namespace DocMe.EyeInstaller
             {
                 if (h.renderer != null)
                 {
+                    var materials = HasMaterials(h.originalMaterials) ? OriginalMaterials(h) : null;   // reshade mode appended one
                     var restore = h.originalMesh != null ? h.originalMesh : SourceModel.Resolve(h.sourcePath, h.sourceMeshName, h.renderer.name);
                     if (restore != null) h.renderer.sharedMesh = restore;
+                    if (materials != null) h.renderer.sharedMaterials = materials;
                 }
-                if (h.renderer != null && HasMaterials(h.originalMaterials))
-                    h.renderer.sharedMaterials = h.originalMaterials; // reshade mode appended a material
 
                 GeneratedMeshes.Retire(h.modifiedMesh);
             }

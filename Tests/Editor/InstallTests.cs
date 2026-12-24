@@ -131,6 +131,236 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(eyes.All(e => e != null));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnInstallSaysWhenOneOfTheOldEyesWasNotFound(bool deform)
+        {
+            var eyes = a.Detect();
+            eyes[1].centerWorld += Vector3.up * 0.5f;
+            Assert.AreEqual(Result.InstalledOneEye, EyeInstallerCore.Install(a.root, eyes, a.Options(deform)));
+            Assert.IsNotNull(a.Marker);
+        }
+
+        [Test]
+        public void OneEyeAloneIsReportedToo()
+            => Assert.AreEqual(Result.InstalledOneEye, EyeInstallerCore.Install(a.root, a.Detect().Take(1).ToList(), a.Options()));
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void InFrontOfTheLidsPutsTheEyeOnTheFaceSurface(bool behindLids)
+        {
+            foreach (float x in new[] { -0.03f, 0.03f }) a.AddPart(new Vector3(x, 1.555f, 0.078f), 0.002f, 2, 0);
+            var opt = a.Options(); opt.inSocket = behindLids;
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            foreach (var eye in Eyes())
+                if (behindLids) Assert.Less(eye.transform.position.z, 0.077f);
+                else Assert.AreEqual(0.078f, eye.transform.position.z, 1e-4f);
+        }
+
+        [Test]
+        public void ARebuildLeavesAnOlderInstallAtItsDepth()
+        {
+            Assert.IsTrue(EyeInstallerCore.FromRecipe(new DocMeEyeRecipe { inSocket = false }).inSocket, "version 1.7.0 used the iris depth anyway");
+            Assert.IsFalse(EyeInstallerCore.FromRecipe(new DocMeEyeRecipe { inSocket = false, hideOriginal = false }).inSocket);
+            Assert.IsFalse(EyeInstallerCore.FromRecipe(new DocMeEyeRecipe { inSocket = false, version = DocMeEyeRecipe.Current }).inSocket);
+            a.Install();
+            Assert.AreEqual(DocMeEyeRecipe.Current, a.Marker.recipe.version);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FineTuningWithoutAChangeLeavesTheEyesInPlace(bool delete)
+        {
+            var opt = a.Options(); opt.deleteOriginal = delete;
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            HideMole();
+            var mesh = a.body.sharedMesh;
+            var before = Eyes().Select(e => e.transform.position).ToList();
+
+            EyeInstallerCore.Refit(a.root, EyeInstallerCore.FromRecipe(a.Marker.recipe));
+
+            for (int i = 0; i < 2; i++) Assert.Less(Vector3.Distance(before[i], Eyes()[i].transform.position), 1e-5f);
+            Assert.AreSame(mesh, a.body.sharedMesh);
+            Assert.AreEqual(100f, a.Weight("DocMe_HideIslands"));
+            Assert.AreEqual(delete ? -1f : 100f, a.Weight("DocMe_HideEyes"));
+        }
+
+        [Test]
+        public void UndoTakesAFineTuneStepBack()
+        {
+            a.Install();
+            var before = Eyes()[0].transform.position;
+            var opt = EyeInstallerCore.FromRecipe(a.Marker.recipe);
+            opt.depthOffset = 0.005f;
+            Undo.IncrementCurrentGroup();
+            EyeInstallerCore.Refit(a.root, opt);
+            Assert.AreEqual(0.005f, Eyes()[0].transform.position.z - before.z, 1e-5f);
+            Assert.AreEqual(0.005f, a.Marker.recipe.depthOffset);
+
+            Undo.PerformUndo();
+            Assert.Less(Vector3.Distance(before, Eyes()[0].transform.position), 1e-5f);
+            Assert.AreEqual(0f, a.Marker.recipe.depthOffset);
+            Assert.AreEqual(0f, a.Marker.forwardOffset);
+        }
+
+        [Test]
+        public void TwoClicksOnOneEyeMakeOneNewEye()
+        {
+            int highlight = a.AddPart(new Vector3(-0.034f, 1.554f, 0.0725f), 0.003f, 2, 1);
+            var clicks = new Dictionary<string, List<IslandPick>>
+            {
+                ["L"] = new List<IslandPick> { Click(TestFace.LeftEye), Click(highlight) },
+                ["R"] = new List<IslandPick> { Click(TestFace.RightEye) },
+            };
+            var eyes = a.Detect();
+            EyeInstallerCore.AddPicks(a.root, eyes, clicks, null);
+
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Install(a.root, eyes, a.Options(true)));
+
+            var mesh = a.body.sharedMesh;
+            var drawn = new HashSet<int>(mesh.GetTriangles(mesh.subMeshCount - 1));
+            Assert.AreEqual(2 * TestFace.EyeSize, drawn.Count);
+            Assert.IsFalse(drawn.Contains(highlight));
+            Assert.AreEqual(100f, a.Weight("DocMe_HideEyes"), "the highlight is hidden");
+        }
+
+        IslandPick Click(int vertex) => new IslandPick { renderer = a.body, vertex = vertex, point = a.Posed(new[] { vertex })[0] };
+
+        [Test]
+        public void AClickedEyeWithoutABoneGetsInstalled()
+        {
+            var bone = a.root.GetComponentsInChildren<Transform>().First(t => t.name == "Eye_R");
+            bone.name = "Glance";
+            Assert.AreEqual(1, a.Detect().Count);
+            var clicks = new Dictionary<string, List<IslandPick>> { ["R"] = new List<IslandPick> { Click(TestFace.RightEye + 4) } };
+
+            Assert.AreEqual(Result.Installed, Apply(a.Options(), () =>
+            {
+                var eyes = a.Detect();
+                Assert.AreEqual(0, EyeInstallerCore.AddPicks(a.root, eyes, clicks, null));
+                return eyes;
+            }));
+
+            var placed = a.Marker.createdEyes;
+            CollectionAssert.AreEqual(new[] { "L", "R" }, placed.Select(e => e.label));
+            Assert.AreSame(bone, placed[1].go.transform.parent);
+            Vector3 left = placed[0].go.transform.position, right = placed[1].go.transform.position;
+            Assert.Less(Vector3.Distance(new Vector3(-left.x, left.y, left.z), right), 1e-5f);
+
+            EyeInstallerCore.Refit(a.root, EyeInstallerCore.FromRecipe(a.Marker.recipe));
+            Assert.Less(Vector3.Distance(right, placed[1].go.transform.position), 1e-5f);
+
+            EyeReapplyHandler.Rebuild(a.root, out bool ok);
+            Assert.IsTrue(ok);
+            Assert.AreEqual(2, a.Marker.createdEyes.Count);
+        }
+
+        [TestCase(25f, 0)]
+        [TestCase(75f, 0)]
+        [TestCase(100f, 0)]
+        [TestCase(140f, 0)]
+        [TestCase(75f, 3)]
+        public void AReusedEyeStandsWhereTheOldOneStoodWithABlendshapeOn(float weight, int even)
+        {
+            var eye = Enumerable.Range(TestFace.LeftEye, TestFace.EyeSize).ToArray();
+            var at = a.source.vertices;
+            void Frame(float at100, Vector3 move)
+            {
+                var moves = new Vector3[at.Length]; var turns = new Vector3[at.Length];
+                foreach (int i in eye) { moves[i] = move + Vector3.forward * (at[i].x + 0.03f) * at100 * 0.005f; turns[i] = Vector3.right * 0.2f; }
+                a.source.AddBlendShapeFrame("Smile", at100, moves, turns, null);
+            }
+            Frame(50f, new Vector3(0f, 0.004f, 0f));
+            Frame(100f, new Vector3(0.002f, 0.003f, 0f));
+            a.body.SetBlendShapeWeight(0, weight);
+            var before = a.Posed(eye);
+            var opt = a.Options(true); opt.widthFactor = opt.heightFactor = 1f; opt.evenEyeShapes = even;
+
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Install(a.root, a.Detect(), opt));
+
+            var after = a.Posed(eye);
+            Assert.Less(Vector3.Distance(before.Middle(), after.Middle()), 1e-5f);
+            for (int i = 0; i < eye.Length; i++)
+            {
+                Assert.AreEqual(after[0].z, after[i].z, 1e-5f, "flat");
+                Assert.AreEqual(before[i].x, after[i].x, 1e-5f);
+                Assert.AreEqual(before[i].y, after[i].y, 1e-5f);
+            }
+            var baked = a.Keep(new Mesh());
+            a.body.BakeMesh(baked);
+            foreach (int i in eye) Assert.Greater(baked.normals[i].normalized.z, 0.999f, "faces forward");
+        }
+
+        [Test]
+        public void MoreMaterialsThanSubmeshesStayOnTheFace()
+        {
+            var outline = a.Keep(new Material(a.face) { name = "Outline" });
+            a.body.sharedMaterials = new[] { a.face, outline };
+
+            a.Install(deform: true);
+
+            var mesh = a.body.sharedMesh;
+            CollectionAssert.AreEqual(new[] { a.face, outline, a.eye }, a.body.sharedMaterials);
+            Assert.AreEqual(3, mesh.subMeshCount);
+            CollectionAssert.AreEqual(mesh.GetTriangles(0), mesh.GetTriangles(1), "Unity drew the outline on the last submesh");
+            Assert.AreEqual(2 * TestFace.EyeSize, mesh.GetTriangles(2).Distinct().Count());
+
+            EyeInstallerCore.Revert(a.root);
+            CollectionAssert.AreEqual(new[] { a.face, outline }, a.body.sharedMaterials);
+        }
+
+        [Test]
+        public void ANewSkinMaterialSurvivesRemoveAndApply()
+        {
+            var tan = a.Keep(new Material(a.face) { name = "Tan" });
+            a.Install(deform: true);
+            a.body.sharedMaterials = new[] { tan, a.eye };
+
+            Apply(a.Options(true));
+            CollectionAssert.AreEqual(new[] { tan, a.eye }, a.body.sharedMaterials);
+
+            EyeInstallerCore.Revert(a.root);
+            CollectionAssert.AreEqual(new[] { tan }, a.body.sharedMaterials);
+        }
+
+        [Test]
+        public void ASmallAvatarOnlyLosesItsOldEyes()
+        {
+            a.root.transform.localScale = Vector3.one * 0.1f;
+            Assert.AreEqual(Result.Installed, a.Install());
+
+            var mesh = a.body.sharedMesh;
+            var moves = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(mesh.GetBlendShapeIndex("DocMe_HideEyes"), 0, moves, null, null);
+            for (int i = 0; i < moves.Length; i++)
+                Assert.AreEqual(i >= TestFace.LeftEye && i < TestFace.LeftEye + 2 * TestFace.EyeSize, moves[i] != Vector3.zero, "vertex " + i);
+        }
+
+        [Test]
+        public void ACustomMeshWithoutReadAccessFacesForward()
+        {
+            var custom = EyeQuadFactory.Create("CustomEye");
+            custom.vertices = custom.vertices.Select(v => new Vector3(v.x, 0f, v.y)).ToArray();   // lies flat, as from Blender
+            custom.normals = Enumerable.Repeat(Vector3.up, 4).ToArray();
+            custom.RecalculateBounds();
+            string path = TestAvatar.Folder + "/CustomEye.asset";
+            AssetDatabase.CreateAsset(custom, path);
+            using (var so = new SerializedObject(custom)) { so.FindProperty("m_IsReadable").boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }
+            Assert.IsFalse(custom.isReadable);
+            var opt = a.Options(); opt.eyeMesh = custom;
+
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Install(a.root, a.Detect(), opt));
+
+            foreach (var eye in Eyes())
+            {
+                var mesh = eye.GetComponent<MeshFilter>().sharedMesh;
+                Assert.IsTrue(mesh.isReadable);
+                CollectionAssert.AreEqual(new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) }, mesh.uv);
+                EyeInstallerCore.MeshFrame(mesh, out var front, out _);
+                Assert.Greater((eye.transform.rotation * front).z, 0.999f);
+            }
+        }
+
         [Test]
         public void AFailedFreshInstallLeavesTheAvatarAsItWas()
         {

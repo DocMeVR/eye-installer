@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DocMe.HideIslands;
+using UnityEditor;
 using UnityEngine;
 
 namespace DocMe.EyeInstaller
@@ -198,11 +199,16 @@ namespace DocMe.EyeInstaller
                 }
             }
 
-            work.subMeshCount = subCount + 1;
+            // Unity draws the last submesh again for every material beyond the submesh count. The new eye becomes the last
+            // one, so each of those materials gets a copy of its submesh.
+            int extra = subCount > 0 ? Mathf.Max(0, originalMaterials.Length - subCount) : 0;
+            work.subMeshCount = subCount + extra + 1;
             for (int s = 0; s < subCount; s++) work.SetTriangles(keep[s], s);
-            work.SetTriangles(irisTris, subCount);
+            for (int s = 0; s < extra; s++) work.SetTriangles(keep[subCount - 1], subCount + s);
+            work.SetTriangles(irisTris, subCount + extra);
 
             ComputeTangents(work, uvs, irisTris, irisSet);
+            TakeOutActiveShapes(smr, work, irisSet, flatten);
 
             work.RecalculateBounds();
             return work;
@@ -325,6 +331,54 @@ namespace DocMe.EyeInstaller
                 dn[i] = Vector3.zero;   // the sheet stays flat: no normal / tangent change
                 dt[i] = Vector3.zero;
             }
+        }
+
+        /// <summary>The baked eye already stands where the switched-on blendshapes moved it, and they move the new one again
+        /// when it is drawn. Takes their share out of the resting eye.</summary>
+        static void TakeOutActiveShapes(SkinnedMeshRenderer smr, Mesh work, HashSet<int> eye, bool normalsToo)
+        {
+            int n = work.vertexCount;
+            Vector3[] verts = null, normals = null, dv = null, dn = null, dt = null;
+            Vector4[] tangents = null;
+            for (int s = 0; s < work.blendShapeCount; s++)
+                foreach (var (frame, share) in ActiveFrames(work, s, smr.GetBlendShapeWeight(s)))
+                {
+                    if (verts == null)
+                    {
+                        verts = work.vertices; normals = work.normals; tangents = work.tangents;
+                        dv = new Vector3[n]; dn = new Vector3[n]; dt = new Vector3[n];
+                    }
+                    work.GetBlendShapeFrameVertices(s, frame, dv, dn, dt);
+                    foreach (int i in eye)
+                    {
+                        verts[i] -= dv[i] * share;
+                        if (normalsToo) normals[i] -= dn[i] * share;
+                        tangents[i] -= (Vector4)(dt[i] * share);
+                    }
+                }
+            if (verts == null) return;
+            work.vertices = verts;
+            if (normalsToo) work.normals = normals;
+            work.tangents = tangents;
+        }
+
+        /// <summary>The frames of a shape that count at a weight and how much of each, the way Unity blends them.</summary>
+        static List<(int frame, float share)> ActiveFrames(Mesh mesh, int shape, float weight)
+        {
+            var frames = new List<(int, float)>();
+            float At(int frame) => mesh.GetBlendShapeFrameWeight(shape, frame);
+            int last = mesh.GetBlendShapeFrameCount(shape) - 1;
+            if (last < 0) return frames;
+            if (PlayerSettings.legacyClampBlendShapeWeights) weight = Mathf.Clamp(weight, 0f, At(last));
+            if (Mathf.Abs(weight) < 1e-4f) return frames;
+            if (last == 0 || weight <= At(0)) { if (At(0) != 0f) frames.Add((0, weight / At(0))); return frames; }
+
+            int f = 0;
+            while (f < last - 1 && weight > At(f + 1)) f++;
+            float t = (weight - At(f)) / (At(f + 1) - At(f));
+            frames.Add((f, 1f - t));
+            frames.Add((f + 1, t));
+            return frames;
         }
 
         static void ComputeTangents(Mesh work, List<Vector2> uvs, List<int> irisTris, HashSet<int> irisSet)

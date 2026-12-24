@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using DocMe.HideIslands;
 using UnityEngine;
 
@@ -116,32 +118,68 @@ namespace DocMe.EyeInstaller
             sb?.AppendLine($"Symmetrized centres: |x|={absX:F4} y={y:F4} z={z:F4}");
         }
 
+        /// <summary>The avatar's size in the scene, 1 for as authored.</summary>
+        internal static float Scale(GameObject avatar) => Mathf.Max(Mathf.Abs(avatar.transform.lossyScale.y), 1e-3f);
+
+        /// <summary>A bone of the humanoid rig. Unity only answers for an Animator that is switched on, so for the others the
+        /// bone's name comes from the rig's own description.</summary>
+        internal static Transform HumanBone(GameObject avatar, HumanBodyBones bone)
+        {
+            var animator = avatar.GetComponentInChildren<Animator>();
+            if (animator == null) animator = avatar.GetComponentInChildren<Animator>(true);
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman) return null;
+            if (animator.isActiveAndEnabled)
+            {
+                var t = animator.GetBoneTransform(bone);
+                if (t != null) return t;
+            }
+            var mapped = animator.avatar.humanDescription.human;
+            string human = HumanTrait.BoneName[(int)bone];
+            string name = mapped != null ? mapped.FirstOrDefault(h => h.humanName == human).boneName : null;
+            return string.IsNullOrEmpty(name) ? null : Shallowest(animator.transform, name);
+        }
+
+        // Outfits bring their own bones of the same names, deeper down than the avatar's.
+        static Transform Shallowest(Transform root, string name)
+        {
+            var level = new List<Transform> { root };
+            while (level.Count > 0)
+            {
+                var found = level.Find(t => t.name == name);
+                if (found != null) return found;
+                level = level.SelectMany(t => t.Cast<Transform>()).ToList();
+            }
+            return null;
+        }
+
+        /// <summary>Which eye a bone's name stands for: "L", "R" or null. The side is a word or a letter of its own, so
+        /// "Eye_Root" is no right eye.</summary>
+        internal static string EyeSide(string boneName)
+        {
+            string n = Regex.Replace(boneName, "(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_").ToLowerInvariant();   // EyeLJoint
+            if (!n.Contains("eye") || n.Contains("lid") || n.Contains("brow") || n.Contains("lash") || n.Contains("white")) return null;
+            bool Is(string word, string letter) => n.Contains(word) || Regex.IsMatch(n, "(eyes?|(?<![a-z]))" + letter + "(?![a-z])");
+            return Is("left", "l") ? "L" : Is("right", "r") ? "R" : null;
+        }
+
         static void FindEyeBones(GameObject avatar, ref Transform left, ref Transform right, StringBuilder sb)
         {
             // 1) Humanoid rig is the authoritative source when the eyes are mapped.
-            var animator = avatar.GetComponentInChildren<Animator>();
-            if (animator != null && animator.isHuman)
-            {
-                left  = animator.GetBoneTransform(HumanBodyBones.LeftEye);
-                right = animator.GetBoneTransform(HumanBodyBones.RightEye);
-                if (left != null || right != null)
-                    sb.AppendLine($"Eye bones via humanoid rig: L={Name(left)} R={Name(right)}");
-            }
+            left  = HumanBone(avatar, HumanBodyBones.LeftEye);
+            right = HumanBone(avatar, HumanBodyBones.RightEye);
+            if (left != null || right != null)
+                sb.AppendLine($"Eye bones via humanoid rig: L={Name(left)} R={Name(right)}");
 
             // 2) Name fallback for rigs that left the eye bones unmapped in the humanoid avatar.
             if (left == null || right == null)
             {
-                foreach (var t in avatar.GetComponentsInChildren<Transform>(true))
+                // Bones a mesh hangs on come before helpers with the same kind of name.
+                var skinned = new HashSet<Transform>(avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones));
+                foreach (var t in avatar.GetComponentsInChildren<Transform>(true).OrderBy(t => skinned.Contains(t) ? 0 : 1))
                 {
-                    string n = t.name.ToLowerInvariant();
-                    if (!n.Contains("eye")) continue;
-                    if (n.Contains("lid") || n.Contains("brow") || n.Contains("lash") || n.Contains("white")) continue;
-
-                    bool isLeft  = n.Contains("left")  || n.EndsWith("_l") || n.EndsWith(".l") || n.Contains("eye_l") || n.Contains("eyel");
-                    bool isRight = n.Contains("right") || n.EndsWith("_r") || n.EndsWith(".r") || n.Contains("eye_r") || n.Contains("eyer");
-
-                    if (isLeft && left == null) left = t;
-                    else if (isRight && right == null) right = t;
+                    string side = EyeSide(t.name);
+                    if (side == "L" && left == null) left = t;
+                    else if (side == "R" && right == null) right = t;
                 }
                 sb.AppendLine($"Eye bones after name search: L={Name(left)} R={Name(right)}");
             }
@@ -219,7 +257,7 @@ namespace DocMe.EyeInstaller
                 // Face-front depth: furthest-forward vert within the iris footprint (where the
                 // visible flat iris sits). Scans all verts, since the iris is often head-weighted skin.
                 float front = -1e9f;
-                float foot = Mathf.Max(r * 1.2f, 0.012f);
+                float foot = Mathf.Max(r * 1.2f, 0.012f * Scale(avatar));
                 for (int i = 0; i < world.Length; i++)
                 {
                     Vector3 w = world[i] - center;
@@ -244,7 +282,7 @@ namespace DocMe.EyeInstaller
         {
             if (d.renderer == null) return;
 
-            float reach = 0.35f * Mathf.Max(Mathf.Abs(avatar.transform.lossyScale.y), 1e-3f);
+            float reach = 0.35f * Scale(avatar);
             var ray = new Ray(d.bone.position + d.forwardWorld * reach, -d.forwardWorld);
 
             List<int> island = null;
@@ -287,6 +325,57 @@ namespace DocMe.EyeInstaller
             d.frontDepthWorld = front;
             sb.AppendLine($"[{d.label}] pivot check: weight-based centre was {offset.magnitude:F4}m off the eye at the pivot: " +
                           $"using that island instead (island={island.Count} radius={r:F4}m)");
+        }
+
+        /// <summary>An eye without a bone of its own, from the creator's clicks: it hangs on the bone that moves the clicked
+        /// spot, and stands opposite the other eye when there is one. Null when no click hit an eye part.</summary>
+        internal static EyeData FromClicks(GameObject avatar, string label, List<IslandPick> clicks, EyeData other)
+        {
+            var d = new EyeData { label = label, forwardWorld = other != null ? other.forwardWorld : avatar.transform.forward };
+            foreach (var click in clicks)
+            {
+                var smr = click.renderer;
+                if (smr == null || smr.sharedMesh == null) continue;
+                var part = MeshIslands.SelectIslandFromSeed(smr, click.vertex, Vector3.zero, d.forwardWorld, out float radius, out _);
+                if (part.Count <= d.island.Count) continue;   // the biggest part is the iris
+                d.renderer = smr; d.island = part; d.radiusWorld = radius;
+                d.bone = StrongestBone(avatar, smr, click.vertex);
+            }
+            if (d.renderer == null) return null;
+
+            var world = MeshBake.BakeWorldVertices(d.renderer, out var baked);
+            Object.DestroyImmediate(baked);
+            foreach (int i in d.island) d.centerWorld += world[i] / d.island.Count;
+            var root = avatar.transform;
+            Vector3 local = root.InverseTransformPoint(d.centerWorld);
+            if (other != null)
+            {
+                Vector3 opposite = root.InverseTransformPoint(other.centerWorld);
+                d.centerWorld = root.TransformPoint(new Vector3(-opposite.x, opposite.y, opposite.z));
+                d.frontDepthWorld = other.frontDepthWorld;
+            }
+            else
+                foreach (int i in d.island) d.frontDepthWorld = Mathf.Max(d.frontDepthWorld, Vector3.Dot(world[i] - d.centerWorld, d.forwardWorld));
+
+            d.upWorld = Vector3.ProjectOnPlane(Vector3.up, d.forwardWorld).normalized;
+            if (d.upWorld.sqrMagnitude < 1e-4f) d.upWorld = Vector3.up;
+            d.outwardWorld = root.right * (local.x < 0f ? -1f : 1f);
+            return d;
+        }
+
+        static Transform StrongestBone(GameObject avatar, SkinnedMeshRenderer smr, int vertex)
+        {
+            var weights = smr.sharedMesh.boneWeights;
+            Transform best = null;
+            float most = 0f;
+            if (vertex < weights.Length)
+                for (int b = 0; b < smr.bones.Length; b++)
+                {
+                    float share = smr.bones[b] != null ? WeightOnBone(weights[vertex], b) : 0f;
+                    if (share > most) { most = share; best = smr.bones[b]; }
+                }
+            if (best == null) best = HumanBone(avatar, HumanBodyBones.Head);
+            return best != null ? best : smr.transform;
         }
 
         static float WeightOnBone(BoneWeight w, int idx)

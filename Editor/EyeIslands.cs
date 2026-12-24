@@ -8,9 +8,10 @@ namespace DocMe.EyeInstaller
     public static class EyeIslands
     {
         /// <summary>Eye detail verts to collapse: small islands fully contained near the eye (so the
-        /// spanning lash line survives), taken whole. Outputs the average forward depth.</summary>
+        /// spanning lash line survives), taken whole. Outputs the average forward depth. <paramref name="scale"/> is the
+        /// avatar's size in the scene, 1 for as authored.</summary>
         public static List<int> SelectEyeVerts(SkinnedMeshRenderer smr, Vector3 centerWorld,
-                                               Vector3 forward, float footprintRadius, out float irisDepth)
+                                               Vector3 forward, float footprintRadius, out float irisDepth, float scale = 1f)
         {
             irisDepth = 0f;
             var result = new List<int>();
@@ -37,7 +38,7 @@ namespace DocMe.EyeInstaller
                 Vector3 w = world[i] - centerWorld;
                 float depth = Vector3.Dot(w, forward);
                 Vector3 planar = w - depth * forward;
-                if (planar.magnitude < footprintRadius && depth > -0.005f) candidates.Add(compId[i]);
+                if (planar.magnitude < footprintRadius && depth > -0.005f * scale) candidates.Add(compId[i]);
             }
 
             // Keep only candidates fully contained near the eye (excludes the spanning lash line).
