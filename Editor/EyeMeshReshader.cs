@@ -357,8 +357,9 @@ namespace DocMe.EyeInstaller
             int n = work.vertexCount;
             Vector3[] verts = null, normals = null, dv = null, dn = null, dt = null;
             Vector4[] tangents = null;
+            bool clamp = BlendShapesAreClamped();
             for (int s = 0; s < work.blendShapeCount; s++)
-                foreach (var (frame, share) in ActiveFrames(work, s, smr.GetBlendShapeWeight(s)))
+                foreach (var (frame, share) in ActiveFrames(work, s, smr.GetBlendShapeWeight(s), clamp))
                 {
                     if (verts == null)
                     {
@@ -379,16 +380,45 @@ namespace DocMe.EyeInstaller
             work.tangents = tangents;
         }
 
-        /// <summary>The frames of a shape that count at a weight and how much of each, the way BakeMesh blends them: it stops
-        /// at 0 and at the last frame, whatever the player settings say.</summary>
-        static List<(int frame, float share)> ActiveFrames(Mesh mesh, int shape, float weight)
+        /// <summary>Whether Unity stops blendshapes at 0 and at their last frame right now. The player setting Clamp BlendShapes
+        /// can say something else than what is drawn, so this looks at a drawn one.</summary>
+        static bool BlendShapesAreClamped()
+        {
+            var mesh = new Mesh { vertices = new Vector3[3], triangles = new[] { 0, 1, 2 } };
+            mesh.AddBlendShapeFrame("Shape", 100f, new[] { Vector3.right, Vector3.right, Vector3.right }, null, null);
+            var baked = new Mesh();
+            var go = new GameObject("DocMe Blendshape Check") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var smr = go.AddComponent<SkinnedMeshRenderer>();
+                smr.sharedMesh = mesh;
+                smr.SetBlendShapeWeight(0, 200f);
+                smr.BakeMesh(baked);
+                return baked.vertices[0].x < 1.5f;
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(baked);
+            }
+        }
+
+        /// <summary>The frames of a shape that count at a weight and how much of each, the way Unity blends them. Clamped it
+        /// stops at 0 and at the last frame, otherwise the nearest frame goes on alone.</summary>
+        internal static List<(int frame, float share)> ActiveFrames(Mesh mesh, int shape, float weight, bool clamp)
         {
             var frames = new List<(int, float)>();
             float At(int frame) => mesh.GetBlendShapeFrameWeight(shape, frame);
             int last = mesh.GetBlendShapeFrameCount(shape) - 1;
             if (last < 0) return frames;
-            if (weight < 1e-4f) return frames;
-            if (weight >= At(last)) { frames.Add((last, 1f)); return frames; }
+            if (clamp ? weight < 1e-4f : Mathf.Abs(weight) < 1e-4f) return frames;
+            if (weight >= At(last))
+            {
+                float from = last > 0 ? At(last - 1) : 0f;
+                frames.Add((last, clamp ? 1f : (weight - from) / (At(last) - from)));
+                return frames;
+            }
             if (weight <= At(0)) { frames.Add((0, weight / At(0))); return frames; }
 
             int f = 0;

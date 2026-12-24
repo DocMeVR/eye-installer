@@ -255,6 +255,19 @@ namespace DocMe.EyeInstaller.Tests
             Assert.AreEqual(2, a.Marker.createdEyes.Count);
         }
 
+        // What Unity's own BakeMesh gives when it clamps blendshapes and when it does not.
+        [TestCase(140f, true, 1f)]
+        [TestCase(140f, false, 1.8f)]
+        [TestCase(-20f, true, 0f)]
+        [TestCase(-20f, false, -0.4f)]
+        public void AShapePastItsEndsCountsTheWayUnityBlendsIt(float weight, bool clamp, float share)
+        {
+            foreach (float at in new[] { 50f, 100f }) a.source.AddBlendShapeFrame("Smile", at, new Vector3[a.source.vertexCount], null, null);
+            var frames = EyeMeshReshader.ActiveFrames(a.source, a.source.GetBlendShapeIndex("Smile"), weight, clamp);
+            Assert.AreEqual(share, frames.Sum(f => f.share), 1e-5f);
+            Assert.LessOrEqual(frames.Count, 1);
+        }
+
         [TestCase(25f, 0, 2)]
         [TestCase(75f, 0, 2)]
         [TestCase(100f, 0, 2)]
