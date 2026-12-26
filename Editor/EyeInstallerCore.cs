@@ -72,6 +72,7 @@ namespace DocMe.EyeInstaller
             public Vector2 pupil;
             // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
             public Material variant;
+            public Material socketWhite;       // the same for the white of the sockets
 
             internal Options Copy() => (Options)MemberwiseClone();
         }
@@ -144,12 +145,14 @@ namespace DocMe.EyeInstaller
         {
             if (opt.material == null) return InstallResult.NoMaterial;
             if (eyes == null || !eyes.Exists(d => d.bone != null)) return InstallResult.NoEyes;
-            var result = InstallInternal(avatar, eyes, opt, out var variant);
+            var result = InstallInternal(avatar, eyes, opt, out var sink);
             if (!Succeeded(result)) return result;
 
             // Record how to run this install again (after the model is reimported).
             var marker = avatar.GetComponent<DocMeEyeInstall>();
-            marker.recipe = ToRecipe(avatar, eyes, opt, variant);
+            marker.recipe = ToRecipe(avatar, eyes, opt);
+            marker.recipe.variant = sink.variant;
+            marker.recipe.socketWhite = sink.white;
             marker.appliedAt = System.DateTime.UtcNow.Ticks;
             var paths = new List<string>();
             foreach (var h in marker.hiddenRenderers)
@@ -162,7 +165,7 @@ namespace DocMe.EyeInstaller
             return result;
         }
 
-        static DocMeEyeRecipe ToRecipe(GameObject avatar, List<EyeData> eyes, Options o, Material variant)
+        static DocMeEyeRecipe ToRecipe(GameObject avatar, List<EyeData> eyes, Options o)
         {
             var r = new DocMeEyeRecipe
             {
@@ -173,7 +176,7 @@ namespace DocMe.EyeInstaller
                 footprintScale = o.footprintScale, depthOffset = o.depthOffset, verticalOffset = o.verticalOffset,
                 horizontalOffset = o.horizontalOffset, rollOffset = o.rollOffset, evenEyeShapes = o.evenEyeShapes,
                 rollRightOffset = o.rollRightOffset, rollMode = o.rollMode, angleOut = o.angleOut, angleUp = o.angleUp,
-                reactToBlink = o.reactToBlink, matchIris = o.matchIris, roundness = o.roundness, variant = variant,
+                reactToBlink = o.reactToBlink, matchIris = o.matchIris, roundness = o.roundness,
                 socket = o.socket, socketRing = o.socketRing,
             };
             if (o.eyeRenderers != null) r.eyeRenderers.AddRange(o.eyeRenderers);
@@ -193,6 +196,7 @@ namespace DocMe.EyeInstaller
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
             reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
+            socketWhite = r.socketWhite,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
@@ -238,7 +242,7 @@ namespace DocMe.EyeInstaller
             return lost;
         }
 
-        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt, out Material variant)
+        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt, out Sink sink)
         {
             SafeEdit.Record(avatar, "Install DocMe Eyes");
 
@@ -250,15 +254,15 @@ namespace DocMe.EyeInstaller
             marker.forwardOffset = opt.depthOffset;
             marker.verticalOffset = opt.verticalOffset;
 
-            var sink = new Sink { marker = marker };
+            sink = new Sink { marker = marker };
             opt = Run(avatar, eyes, opt, sink);
-            variant = sink.variant;
             EditorUtility.SetDirty(avatar);
 
             // Only the files of this install. The creator's other unsaved changes are theirs to save.
             foreach (var h in marker.hiddenRenderers) SaveFile(h.modifiedMesh);
             foreach (var c in marker.createdEyes) if (c.go != null) SaveFile(c.go.GetComponent<MeshFilter>().sharedMesh);
-            SaveFile(variant);
+            SaveFile(sink.variant);
+            SaveFile(sink.white);
 
             bool one = sink.found.Count < 2;
             if (opt.deformWithFace)
@@ -388,7 +392,7 @@ namespace DocMe.EyeInstaller
             public bool tooBig;                // the eyes touch, so they were measured on a wrong part
             internal readonly List<SocketPlan> sockets = new List<SocketPlan>();
             internal readonly List<GameObject> socketObjects = new List<GameObject>();
-            internal Material variant;
+            internal Material variant, white;
             public bool IsEmpty => hidden.Count == 0 && eyes.Count == 0;
 
             internal void Add(SocketPlan socket, string label)
@@ -409,6 +413,7 @@ namespace DocMe.EyeInstaller
                 foreach (var go in eyes.Concat(socketObjects)) if (go != null) Object.DestroyImmediate(go);
                 foreach (var m in meshes) if (m != null) Object.DestroyImmediate(m);
                 if (variant != null) Object.DestroyImmediate(variant);
+                if (white != null) Object.DestroyImmediate(white);
                 hidden.Clear(); eyes.Clear(); meshes.Clear(); sockets.Clear(); socketObjects.Clear();
             }
 
@@ -447,7 +452,7 @@ namespace DocMe.EyeInstaller
             public SkinnedMeshRenderer face;   // the mesh that blinks, when the eyes are to react to it
             public int[] blinkShapes;
             public bool reacts;
-            public Material variant;
+            public Material variant, white;
 
             /// <summary>The material the new eyes wear. The creator's own one is never written: with the shape of an iris or
             /// a moved pupil the avatar gets a variant of it, which follows every other change made to it.</summary>
@@ -463,6 +468,18 @@ namespace DocMe.EyeInstaller
                 EyeMaterial.MovePupil(variant, opt.material, opt.pupil);
                 if (!IsPreview) EditorUtility.SetDirty(variant);
                 return variant;
+            }
+
+            /// <summary>The material of the white in the sockets: the eyeball's own. An outline would draw a line along the
+            /// lids there, so then the avatar gets a variant without it.</summary>
+            public Material White(Options opt, Material own)
+            {
+                if (!EyeMaterial.HasOutline(own)) return own;
+                if (IsPreview) preview.white = white = new Material(own) { hideFlags = HideFlags.HideAndDontSave };
+                else white = EyeVariant.For(own, opt.socketWhite, marker.gameObject.name);
+                EyeMaterial.DropOutline(white);
+                if (!IsPreview) EditorUtility.SetDirty(white);
+                return white;
             }
 
             public void Commit(Mesh work)
@@ -506,6 +523,8 @@ namespace DocMe.EyeInstaller
                 opt = opt.Copy();
                 opt.deformWithFace = false;
                 opt.hideOriginal = opt.inSocket = true;
+                var white = sink.White(opt, iris.socket.white);
+                foreach (var d in eyes) d.iris.socket.white = white;
                 if (sink.IsPreview) foreach (var d in eyes) sink.preview.Add(d.iris.socket, d.label);
             }
 

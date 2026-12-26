@@ -88,6 +88,25 @@ namespace DocMe.EyeInstaller
                     if (own.HasFloat(name)) { Set(material, names[0], own.GetFloat(name)); break; }
         }
 
+        // lilToon, MToon, UTS and Poiyomi, in this order of names.
+        static readonly string[] OutlineWidths = { "_OutlineWidth", "_Outline_Width", "_LineWidth" };
+
+        /// <summary>The shader draws a dark line round everything that wears the material.</summary>
+        internal static bool HasOutline(Material material)
+        {
+            if (material == null) return false;
+            bool drawn = false;
+            for (int i = 0; i < material.passCount; i++) drawn |= material.GetPassName(i).IndexOf("outline", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            return drawn && System.Array.Exists(OutlineWidths, w => material.HasFloat(w) && material.GetFloat(w) > 0f);
+        }
+
+        internal static void DropOutline(Material material)
+        {
+            foreach (var name in OutlineWidths) Set(material, name, 0f);
+            Set(material, "_OutlineColorMask", 0f);
+            Set(material, "_OutlineZWrite", 0f);
+        }
+
         /// <summary>Takes back what <see cref="Match"/> set on a variant.</summary>
         internal static void Unmatch(Material variant)
         {

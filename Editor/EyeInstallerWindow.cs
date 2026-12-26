@@ -1236,6 +1236,7 @@ namespace DocMe.EyeInstaller
             socket = socket,
             socketRing = socketRing,
             variant = Installed() != null ? Installed().recipe.variant : null,
+            socketWhite = Installed() != null ? Installed().recipe.socketWhite : null,
             widthFactor = widthFactor,
             heightFactor = heightFactor,
             depthOffset = depthOffset,

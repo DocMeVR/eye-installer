@@ -26,6 +26,7 @@ namespace DocMe.EyeInstaller
         public bool socket;         // an eye socket in place of an eyeball
         public int socketRing;      // 0 = the edge of the lids is found
         public Material variant;    // the avatar's own variant of the material, with the iris's shape
+        public Material socketWhite;   // the same for the eyeball's material, without its outline
         public List<SkinnedMeshRenderer> eyeRenderers = new List<SkinnedMeshRenderer>();
         public List<DocMePick> picks = new List<DocMePick>();
     }

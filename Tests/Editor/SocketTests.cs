@@ -398,6 +398,38 @@ namespace DocMe.EyeInstaller.Tests
             CollectionAssert.AreEqual(new[] { skin }, a.body.sharedMaterials);
         }
 
+        [Test]
+        public void TheWhiteDrawsNoOutline()
+        {
+            ball.shader = a.OutlineShader();
+            AssetDatabase.CreateAsset(ball, TestAvatar.Folder + "/TestBall.mat");
+            ball.SetFloat("_OutlineWidth", 0.04f);
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Socket());
+            var shown = preview.socketObjects[0].GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.AreEqual(0f, shown.GetFloat("_OutlineWidth"));
+            preview.Restore();
+            Assert.IsTrue(shown == null);
+
+            ball.SetFloat("_OutlineWidth", 0f);
+            Assert.AreEqual(Result.Installed, Install());
+            CollectionAssert.AreEqual(new[] { skin, ball }, a.body.sharedMaterials, "a width of 0 draws nothing");
+
+            ball.SetFloat("_OutlineWidth", 0.04f);
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Apply(a.root, a.Detect, Socket(), out _));
+            var white = a.Marker.recipe.socketWhite;
+            CollectionAssert.AreEqual(new[] { skin, ball, white }, a.body.sharedMaterials);
+            Assert.AreEqual(ball, white.parent);
+            Assert.AreEqual(0f, white.GetFloat("_OutlineWidth"));
+            Assert.AreEqual(0.04f, ball.GetFloat("_OutlineWidth"), "the avatar's own material stays as it is");
+
+            int files = a.NewMaterialFiles().Count;
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Apply(a.root, a.Detect, EyeInstallerCore.FromRecipe(a.Marker.recipe), out _));
+            Assert.AreEqual(white, a.Marker.recipe.socketWhite);
+            Assert.AreEqual(files, a.NewMaterialFiles().Count);
+            EyeInstallerCore.Revert(a.root);
+            CollectionAssert.AreEqual(new[] { skin, ball }, a.body.sharedMaterials);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void EyesThatReactToTheBlinkJoinTheSameMesh(bool ownMesh)

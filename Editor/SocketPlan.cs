@@ -13,7 +13,7 @@ namespace DocMe.EyeInstaller
     internal sealed class SocketPlan
     {
         public SkinnedMeshRenderer skin;
-        public Material white;             // the eyeball's own
+        public Material white;             // the eyeball's own, or a variant of it without the outline
         public Vector2 whiteUv;
         public Vector3[] points, away;     // in the world; away is measured from what the point follows
         public Vector3 front;

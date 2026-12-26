@@ -211,14 +211,17 @@ namespace DocMe.EyeInstaller.Tests
         public Shader ListedEyeShader() => WriteShader("TestListedEye", "_TE_GazeBias", "DocMe/Hidden Test/");
         public Shader StencilShader() => WriteShader("TestIris", "_StencilRef _StencilPass");
 
-        static Shader WriteShader(string name, string floats, string menu = "Hidden/DocMe/")
+        /// <summary>Draws an outline in a pass of its own, as toon shaders do.</summary>
+        public Shader OutlineShader() => WriteShader("TestOutline", "_OutlineWidth _OutlineZWrite", pass: "Pass { Name \"FORWARD_OUTLINE\" Cull Front ZWrite [_OutlineZWrite] Color (0,0,0,1) }", picture: "_MainTex (\"Picture\", 2D) = \"white\" {}\n");
+
+        static Shader WriteShader(string name, string floats, string menu = "Hidden/DocMe/", string pass = "", string picture = "")
         {
             string path = Folder + "/" + name + ".shader";
             if (!File.Exists(path))
             {
-                File.WriteAllText(path, "Shader \"" + menu + name + "\" { Properties { _Color (\"Color\", Color) = (1,1,1,1)\n"
+                File.WriteAllText(path, "Shader \"" + menu + name + "\" { Properties { _Color (\"Color\", Color) = (1,1,1,1)\n" + picture
                     + string.Join("\n", floats.Split(' ').Select(f => f + " (\"" + f + "\", Float) = " + (f.EndsWith("StencilComp") ? "8" : "0")))
-                    + "\n} SubShader { Pass { Color [_Color] } } }");
+                    + "\n} SubShader { Pass { Color [_Color] } " + pass + " } }");
                 AssetDatabase.ImportAsset(path);
             }
             return AssetDatabase.LoadAssetAtPath<Shader>(path);
