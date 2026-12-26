@@ -256,6 +256,10 @@ msgstr "新しい目が大きすぎて左右がくっついています。別の
 msgid "look.matchIris.eyeballs"
 msgstr "このアバターの虹彩は眼球に描かれています。新しい目を収めるには、まぶたの奥に眼窩が必要です。"
 
+#. en: The new eye fits on these eyeballs, so they stay and no socket is needed.
+msgid "look.matchIris.fits"
+msgstr "新しい目はこの眼球にそのまま収まるため、眼球は残り、眼窩は必要ありません。"
+
 #. en: Build an eye socket (experimental)
 msgid "look.socket"
 msgstr "眼窩を作る（実験的）"
@@ -267,6 +271,10 @@ msgstr "眼球をまぶたの奥の白い眼窩に置き換え、そこに新し
 #. en: The skin behind these lids has no open edge, so there is nothing to attach a socket to.
 msgid "look.socket.none"
 msgstr "まぶたの奥の肌に開いた縁がないため、眼窩をつなげられません。"
+
+#. en: The new eye also fits on these eyeballs without a socket. Untick this to keep them.
+msgid "look.socket.unneeded"
+msgstr "この眼球なら、眼窩がなくても新しい目が収まります。眼球を残すには、このチェックを外してください。"
 
 #. en: Lid edge
 msgid "look.socket.edge"
@@ -639,6 +647,10 @@ msgstr "⚠ 右目のクリックがこのアバター外（'{0}'）にありま
 #. en: Changed '{0}': eye sockets in place of the eyeballs.
 msgid "report.socket"
 msgstr "「{0}」を変更しました。眼球の代わりに眼窩が入っています。"
+
+#. en: Changed '{0}': the painted irises are covered in white.
+msgid "report.covered"
+msgstr "「{0}」を変更しました。描かれた虹彩を白目で覆っています。"
 
 #. en: The eyes have the shape of the avatar's iris.
 msgid "report.matched"

@@ -49,9 +49,9 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         /// <summary>The world positions of the vertices as the avatar stands now.</summary>
-        public static Vector3[] Posed(this TestAvatar a, IEnumerable<int> vertices)
+        public static Vector3[] Posed(this TestAvatar a, IEnumerable<int> vertices, SkinnedMeshRenderer on = null)
         {
-            var world = HideIslands.MeshBake.BakeWorldVertices(a.body, out var baked);
+            var world = HideIslands.MeshBake.BakeWorldVertices(on != null ? on : a.body, out var baked);
             Object.DestroyImmediate(baked);
             return vertices.Select(i => world[i]).ToArray();
         }

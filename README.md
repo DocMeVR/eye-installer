@@ -55,8 +55,8 @@ You find these on the Look page. Some only show up when your avatar or your eye 
 |---|---|
 | **Flat eye in the socket** | A new flat eye behind the eyelids, the old one hidden. Fits most avatars. |
 | **Reuse the avatar's own eye** | The old eye gets the new shader, so it still moves with blinks and expressions. Best when the old eye is a flat sheet. |
-| **Match the avatar's iris** | The new eye takes the size, shape and angle of the old iris. **Roundness** brings it back toward a circle. |
-| **Build an eye socket (experimental)** | For irises painted on an eyeball. Each eyeball is swapped for a white socket behind the lids, and **Lid edge** sets where the white starts. Expressions that changed the old eyeball no longer show, so try yours before you upload. |
+| **Match the avatar's iris** | The new eye takes the size, shape and angle of the old iris. **Roundness** brings it back toward a circle. If the iris is painted in a hollow of the eyeball, the eyeball stays, only the paint is covered, and expressions still move the eye. |
+| **Build an eye socket (experimental)** | For irises painted on a round eyeball, where a flat eye can't sit. Each eyeball is swapped for a white socket behind the lids, and **Lid edge** sets where the white starts. Expressions that changed the old eyeball no longer show, so try yours before you upload. |
 | **Pupil toward nose**, **Pupil up** | Moves both pupils, if the eye shader can do that. |
 | **React when blinking** | Tells the eye when the avatar shuts its eyes. What happens then is up to the eye. The avatar needs *Eyelids* set in its VRC Avatar Descriptor. |
 | **Angle outward** (Advanced) | Turns the eyes outward, so they don't look thin from the side on a narrow face. |

@@ -68,6 +68,9 @@ namespace DocMe.EyeInstaller
             // For an iris painted on an eyeball: the ball goes, and a white socket behind the lids takes its place.
             public bool socket = false;
             public int socketRing = 0;         // the ring of skin that is the edge of the lids, 1 = the innermost; 0 = found
+            // An eyeball a flat eye fits on, as one with a hollow for the iris, stays without a socket. Only the iris
+            // painted on it is covered in white.
+            public bool coverPaint = true;
             // Moves the pupil from where the material has it: x toward the nose, y up, in shares of half the eye's height.
             public Vector2 pupil;
             // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
@@ -177,7 +180,7 @@ namespace DocMe.EyeInstaller
                 horizontalOffset = o.horizontalOffset, rollOffset = o.rollOffset, evenEyeShapes = o.evenEyeShapes,
                 rollRightOffset = o.rollRightOffset, rollMode = o.rollMode, angleOut = o.angleOut, angleUp = o.angleUp,
                 reactToBlink = o.reactToBlink, matchIris = o.matchIris, roundness = o.roundness,
-                socket = o.socket, socketRing = o.socketRing,
+                socket = o.socket, socketRing = o.socketRing, coverPaint = o.coverPaint,
             };
             if (o.eyeRenderers != null) r.eyeRenderers.AddRange(o.eyeRenderers);
             foreach (var d in eyes)
@@ -196,7 +199,7 @@ namespace DocMe.EyeInstaller
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
             reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
-            socketWhite = r.socketWhite,
+            socketWhite = r.socketWhite, coverPaint = r.coverPaint,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
 
@@ -360,10 +363,10 @@ namespace DocMe.EyeInstaller
         }
 
         /// <summary>The eyes on the avatar's own irises, or null when there are none to match.</summary>
-        static List<EyeData> MatchIris(GameObject avatar, List<EyeData> eyes, Options opt, out bool eyeballs)
+        static List<EyeData> MatchIris(GameObject avatar, List<EyeData> eyes, Options opt, out IrisMatch.Eyeballs eyeballs)
         {
             float size = Mathf.Clamp(Mathf.Max(opt.widthFactor, opt.heightFactor) / OwnSize, 0.5f, 1.6f);
-            var matched = IrisMatch.Find(avatar, eyes, opt.eyeRenderers, out eyeballs, opt.socket ? opt.socketRing : (int?)null, size);
+            var matched = IrisMatch.Find(avatar, eyes, opt.eyeRenderers, out eyeballs, opt.socket ? opt.socketRing : (int?)null, size, opt.coverPaint);
             if (matched == null) return null;
             foreach (var d in matched)
             {
@@ -388,7 +391,8 @@ namespace DocMe.EyeInstaller
             public readonly List<GameObject> eyes = new List<GameObject>();
             public readonly List<Mesh> meshes = new List<Mesh>();
             public bool matched;               // the eyes stand on the avatar's own irises
-            public bool eyeballs;              // the irises are painted on eyeballs, so that takes sockets
+            public bool eyeballs;              // the irises are painted on eyeballs
+            internal bool fitting;             // and a flat eye fits on them without a socket
             public bool tooBig;                // the eyes touch, so they were measured on a wrong part
             internal readonly List<SocketPlan> sockets = new List<SocketPlan>();
             internal readonly List<GameObject> socketObjects = new List<GameObject>();
@@ -451,6 +455,7 @@ namespace DocMe.EyeInstaller
 
             public SkinnedMeshRenderer face;   // the mesh that blinks, when the eyes are to react to it
             public int[] blinkShapes;
+            public readonly HashSet<SkinnedMeshRenderer> joins = new HashSet<SkinnedMeshRenderer>();   // the meshes that get the new eyes
             public bool reacts;
             public Material variant, white;
 
@@ -505,10 +510,11 @@ namespace DocMe.EyeInstaller
             IrisMatch iris = null;
             if (opt.matchIris && opt.material != null)
             {
-                var matched = MatchIris(avatar, eyes, opt, out bool eyeballs);
+                var matched = MatchIris(avatar, eyes, opt, out var eyeballs);
                 if (matched != null) { eyes = matched; iris = eyes[0].iris; }
-                if (sink.IsPreview) { sink.preview.matched = matched != null; sink.preview.eyeballs = eyeballs; }
-                else { sink.marker.matched = matched != null; sink.marker.eyeballs = eyeballs; }
+                bool painted = eyeballs != IrisMatch.Eyeballs.None;
+                if (sink.IsPreview) { sink.preview.matched = matched != null; sink.preview.eyeballs = painted; sink.preview.fitting = eyeballs == IrisMatch.Eyeballs.Fitting; }
+                else { sink.marker.matched = matched != null; sink.marker.eyeballs = painted; }
             }
             if (opt.material != null)
             {
@@ -519,17 +525,27 @@ namespace DocMe.EyeInstaller
 
             if (iris != null && iris.socket != null)
             {
-                // A socket holds a flat eye of its own, where the ball was.
+                // An iris painted on an eyeball is no surface to reuse, so the eye is always a flat one.
                 opt = opt.Copy();
                 opt.deformWithFace = false;
-                opt.hideOriginal = opt.inSocket = true;
-                var white = sink.White(opt, iris.socket.white);
-                foreach (var d in eyes) d.iris.socket.white = white;
-                if (sink.IsPreview) foreach (var d in eyes) sink.preview.Add(d.iris.socket, d.label);
+                if (!iris.socket.cover)
+                {
+                    opt.hideOriginal = opt.inSocket = true;
+                    var white = sink.White(opt, iris.socket.white);
+                    foreach (var d in eyes) d.iris.socket.white = white;
+                }
+                if (sink.IsPreview && opt.hideOriginal) foreach (var d in eyes) sink.preview.Add(d.iris.socket, d.label);
             }
 
             // Deform-with-face: re-shader the original geometry in place; no collapse, no quad.
             if (opt.deformWithFace) { ReshadeInPlace(avatar, eyes, opt, sink); return opt; }
+
+            // An expression that moves the eyeball has to move the eye on it, which only the ball's own mesh can do.
+            bool rides = false;
+            if (!sink.IsPreview && iris != null && iris.socket != null && iris.socket.cover)
+                foreach (var d in eyes) rides |= d.iris.socket.Ride();
+            SkinnedMeshRenderer Home(EyeData d) => rides ? d.iris.socket.skin : sink.face;
+            foreach (var d in eyes) if (Home(d) != null) sink.joins.Add(Home(d));
 
             var placeDepth = new Dictionary<EyeData, float>();
             if (opt.hideOriginal)
@@ -558,16 +574,18 @@ namespace DocMe.EyeInstaller
             // Remember the (unified) eye radius so Update Fit re-fits to the same size.
             if (eyes.Count > 0) sink.EyeRadius(eyes[0].radiusWorld);
 
-            if (sink.face != null)
+            var joined = new HashSet<EyeData>();
+            foreach (var face in sink.joins)
             {
-                if (JoinEyes(eyes, opt, sink, placeDepth)) return opt;
-                var kept = sink.marker.hiddenRenderers.Find(h => h.renderer == sink.face);
+                var own = eyes.FindAll(d => Home(d) == face);
+                if (JoinEyes(face, own, opt, sink, placeDepth)) { joined.UnionWith(own); continue; }
+                var kept = sink.marker.hiddenRenderers.Find(h => h.renderer == face);
                 if (kept != null) sink.Commit(kept.modifiedMesh);   // CollapseRenderer left it to JoinEyes
             }
 
             foreach (var d in eyes)
             {
-                if (d.bone == null) continue;
+                if (d.bone == null || joined.Contains(d)) continue;
                 var placed = CreateEyeMesh(d, opt);
                 sink.Commit(placed);
                 if (sink.IsPreview) sink.preview.meshes.Add(placed);
@@ -585,13 +603,13 @@ namespace DocMe.EyeInstaller
             return mesh;
         }
 
-        /// <summary>Makes the placed eyes part of the mesh that blinks, in the spot where their eye objects would stand.
-        /// False when that mesh cannot take them; nothing is changed then.</summary>
-        static bool JoinEyes(List<EyeData> eyes, Options opt, Sink sink, Dictionary<EyeData, float> placeDepth)
+        /// <summary>Makes the placed eyes part of a mesh that blinks or moves their eyeballs, in the spot where their eye
+        /// objects would stand. False when that mesh cannot take them; nothing is changed then.</summary>
+        static bool JoinEyes(SkinnedMeshRenderer face, List<EyeData> eyes, Options opt, Sink sink, Dictionary<EyeData, float> placeDepth)
         {
-            var face = sink.face;
-            var blink = EyeBlink.Read(face, sink.blinkShapes, eyes);
-            if (blink == null) return false;
+            EyeRide RideOf(EyeData d) => d.iris != null && d.iris.socket != null && d.iris.socket.skin == face ? d.iris.socket.ride : null;
+            var blink = face == sink.face ? EyeBlink.Read(face, sink.blinkShapes, eyes) : null;
+            if (blink == null && !eyes.Exists(d => RideOf(d) != null)) return false;
 
             Mesh work;
             Transform[] bones;
@@ -602,7 +620,7 @@ namespace DocMe.EyeInstaller
                 foreach (var d in eyes)
                 {
                     if (d.bone == null) continue;
-                    var p = new EyeFaceMesh.Placed { eye = d, mesh = CreateEyeMesh(d, opt) };
+                    var p = new EyeFaceMesh.Placed { eye = d, mesh = CreateEyeMesh(d, opt), ride = RideOf(d) };
                     placed.Add(p);
                     stand.GetComponent<MeshFilter>().sharedMesh = p.mesh;
                     ApplyFit(stand.transform, d, opt, placeDepth[d]);
@@ -636,7 +654,8 @@ namespace DocMe.EyeInstaller
             face.sharedMaterials = h.modifiedMaterials;
             SetShape(face, h.blendShapeName, 100f);
             if (replaced != null) Object.DestroyImmediate(replaced);
-            return sink.reacts = true;
+            sink.reacts |= blink != null;
+            return true;
         }
 
         /// <summary>Bones saved with an install. The list is empty when the install did not have to change them.</summary>
@@ -721,12 +740,13 @@ namespace DocMe.EyeInstaller
             var perRenderer = GatherSelections(avatar, eyes, opt, depthSum, depthCnt);
             var head = EyeAvatarDetector.HumanBone(avatar, HumanBodyBones.Head);
 
-            // The eyeballs can be a mesh of their own, while the sockets always go into the skin.
+            // The eyeballs can be a mesh of their own, while a socket goes into the skin and a cover onto the ball.
             var sockets = sink.IsPreview ? new List<SocketPlan>() : eyes.Where(d => d.iris != null && d.iris.socket != null).Select(d => d.iris.socket).ToList();
             foreach (var s in sockets) if (!perRenderer.ContainsKey(s.skin)) perRenderer[s.skin] = new List<(EyeData, List<int>)>();
 
             foreach (var kv in perRenderer)
                 CollapseRenderer(kv.Key, kv.Value, sink, opt, head, sockets.FindAll(s => s.skin == kv.Key));
+            foreach (var d in eyes) if (d.iris != null && d.iris.socket != null) sink.found.Add(d.label);   // a cover hides the iris without taking a part away
 
             foreach (var d in eyes)
                 if (depthCnt.TryGetValue(d, out var c) && c > 0)
@@ -874,7 +894,7 @@ namespace DocMe.EyeInstaller
                 Object.DestroyImmediate(bare);
             }
 
-            if (smr != sink.face) sink.Commit(work);   // the face still gets its new eyes, see JoinEyes
+            if (!sink.joins.Contains(smr)) sink.Commit(work);   // the others still get their new eyes, see JoinEyes
             sink.Hidden(new DocMeEyeInstall.HiddenRenderer
             {
                 renderer = smr,
@@ -882,6 +902,7 @@ namespace DocMe.EyeInstaller
                 modifiedMesh = work,
                 blendShapeName = hideShape,
                 socket = socket,
+                cover = socket && sockets[0].cover,
                 originalMaterials = worn != null ? own : null,
                 modifiedMaterials = worn,
             });

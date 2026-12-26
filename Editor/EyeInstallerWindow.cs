@@ -881,7 +881,7 @@ namespace DocMe.EyeInstaller
             if (HasEyeballs()) DrawSocketChoice(built);
             else if (built && preview.tooBig) DocMeHelp.Line(L.Text("look.tooBig"), _warn, "look.tooBig");
             else if (built && !preview.matched) GUILayout.Label(L.Text("look.matchIris.none"), _hint);
-            else if (EyeMaterial.TakesShape(material)) roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
+            else if (EyeMaterial.TakesShape(material)) DrawRoundness();
             else if (material != null) GUILayout.Label(L.Text("look.matchIris.round"), _hint);
         }
 
@@ -889,10 +889,16 @@ namespace DocMe.EyeInstaller
 
         void DrawSocketChoice(bool built)
         {
-            if (!socket) DocMeHelp.Line(L.Text("look.matchIris.eyeballs"), _warn, "look.matchIris.eyeballs");
+            bool fits = preview != null ? preview.fitting : !socket && Installed().matched;
+            if (fits) GUILayout.Label(L.Text(socket ? "look.socket.unneeded" : "look.matchIris.fits"), _hint);
+            else if (!socket) DocMeHelp.Line(L.Text("look.matchIris.eyeballs"), _warn, "look.matchIris.eyeballs");
             bool on = EditorGUILayout.ToggleLeft(GC("look.socket"), socket);
             if (on != socket) { socket = on; ShowEdge(); }
-            if (!socket) return;
+            if (!socket)
+            {
+                if (fits && EyeMaterial.TakesShape(material)) DrawRoundness();
+                return;
+            }
             if (built && !preview.matched) { DocMeHelp.Line(L.Text("look.socket.none"), _warn, "look.socket.none"); return; }
 
             var found = preview != null && preview.sockets.Count > 0 ? preview.sockets[0] : null;
@@ -904,8 +910,10 @@ namespace DocMe.EyeInstaller
                     using (new EditorGUI.DisabledScope(socketRing == 0))
                         if (GUILayout.Button(GC("look.socket.auto"), GUILayout.Width(48))) { socketRing = 0; ShowEdge(); }
                 }
-            if (EyeMaterial.TakesShape(material)) roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
+            if (EyeMaterial.TakesShape(material)) DrawRoundness();
         }
+
+        void DrawRoundness() => roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
 
         void ShowEdge() => edgeShownUntil = EditorApplication.timeSinceStartup + 6.0;
 
@@ -1289,7 +1297,7 @@ namespace DocMe.EyeInstaller
                 int eyeTris = h.reshaded && h.modifiedMesh ? Triangles(h.modifiedMesh, h.modifiedMesh.subMeshCount - 1, 1) : 0;
                 int before = h.originalMesh ? Triangles(h.originalMesh, 0, own) : 0;
                 int after = h.modifiedMesh ? Triangles(h.modifiedMesh, 0, own) + eyeTris : 0;
-                if (h.socket) sb.AppendLine(L.Text("report.socket", where));
+                if (h.socket) sb.AppendLine(L.Text(h.cover ? "report.covered" : "report.socket", where));
                 if (h.joined || !h.socket) sb.AppendLine(h.joined ? L.Text("report.joined", where)
                     : h.reshaded ? L.Text("report.reshaded", where, eyeTris, before - after)
                     : L.Text("report.hidden", where, before - after));
@@ -1429,7 +1437,7 @@ namespace DocMe.EyeInstaller
                         Handles.SphereHandleCap(0, seed.point, Quaternion.identity, HandleUtility.GetHandleSize(seed.point) * 0.05f, EventType.Repaint);
                 }
 
-            if (page == Page.Look && preview != null && preview.sockets.Count > 0 && EditorApplication.timeSinceStartup < edgeShownUntil)
+            if (page == Page.Look && preview != null && preview.sockets.Exists(s => !s.cover) && EditorApplication.timeSinceStartup < edgeShownUntil)
             {
                 Handles.color = new Color(1f, 0.85f, 0.2f);
                 foreach (var s in preview.sockets) Handles.DrawAAPolyLine(4f, s.edge.Append(s.edge[0]).ToArray());

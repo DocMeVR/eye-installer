@@ -9,27 +9,29 @@ using Object = UnityEngine.Object;
 
 namespace DocMe.EyeInstaller
 {
-    /// <summary>The socket one eye gets in place of its eyeball: found on the avatar, then added to its skin.</summary>
+    /// <summary>The white a flat eye gets on an avatar whose irises are painted on eyeballs: a socket in place of the ball,
+    /// or a cover over the paint on a ball the eye fits on. Found on the avatar, then added to the mesh.</summary>
     internal sealed class SocketPlan
     {
         public SkinnedMeshRenderer skin;
         public Material white;             // the eyeball's own, or a variant of it without the outline
-        public Vector2 whiteUv;
+        public bool cover;                 // the ball stays, skin is the mesh it is part of
         public Vector3[] points, away;     // in the world; away is measured from what the point follows
-        public Vector3 front;
+        public Vector3[] normals;
+        public Vector2[] uv;
         public int[] follows;              // vertices of the skin, -1 follows the whole rim
         public int[] rim, triangles;
         public Vector3[] edge;             // the edge of the lids in the world, in order
         public int ring, rings;            // which ring of the skin the edge is, and how many there are
+        public EyeRide ride;               // what the shapes do to the eye on a ball that stays, see Ride
+        Func<EyeRide> read;
 
         /// <summary>Copies of the eyes with a flat iris in a socket, or null when an eye has no ball or no open skin
         /// behind its lids.</summary>
         /// <param name="ring">1 for the skin's open edge, 2 for the next ring and so on; 0 finds the edge of the lids</param>
         /// <param name="size">how much bigger than the painted iris the new eye is to be</param>
-        public static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, List<IrisMatch.BakedPieces> meshes, float apart, int ring, float size)
+        public static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, List<IrisMatch.BakedPieces> meshes, List<Ball> balls, int ring, float size)
         {
-            var balls = eyes.Select(d => Ball.Find(d, meshes, apart)).ToList();
-            if (balls.Any(b => b == null)) return null;
             var look = LookOf(avatar);
 
             var result = new List<EyeData>();
@@ -37,11 +39,7 @@ namespace DocMe.EyeInstaller
             {
                 var d = eyes[e];
                 var ball = balls[e];
-                // The axes run away from the nose on both sides, so one eye's iris can stand in for the other's.
-                var iris = ball.painted ?? balls[eyes.Count - 1 - e].painted;
-                var fit = iris != null
-                    ? new IrisFit { piece = ball.piece, centre = iris.centre, normal = iris.normal, halfHeight = iris.halfHeight, width = iris.width, taper = iris.taper, off = iris.off }
-                    : new IrisFit { piece = ball.piece, centre = Vector3.forward, normal = Vector3.forward, halfHeight = ball.radius * 0.45f, width = 1f };
+                var fit = PaintedOn(balls, e) ?? new IrisFit { piece = ball.piece, centre = Vector3.forward, normal = Vector3.forward, halfHeight = ball.radius * 0.45f, width = 1f };
                 EyeSocket.Flatten(fit, ball.radius, size);
 
                 SocketSkin skin = null;
@@ -60,16 +58,16 @@ namespace DocMe.EyeInstaller
                 if (lids == null) return null;
 
                 int edge = ring > 0 ? Mathf.Min(ring - 1, lids.opening.Length - 1) : lids.edge;
-                bool mirrored = Vector3.Dot(Vector3.Cross(d.outwardWorld, d.upWorld), d.forwardWorld) < 0f;
-                var shape = EyeSocket.Build(skin, lids, edge, ball.radius, fit, size, look, mirrored);
+                var shape = EyeSocket.Build(skin, lids, edge, ball.radius, fit, size, look, Mirrored(d));
 
-                Vector3 World(Vector3 p) => d.bone.position + d.outwardWorld * p.x + d.upWorld * p.y + d.forwardWorld * p.z;
+                Vector3 World(Vector3 p) => d.bone.position + Along(d, p);
                 Vector3 middle = Vector3.zero;
                 foreach (int i in lids.rim) middle += skin.points[i] / lids.rim.Length;
                 var plan = new SocketPlan
                 {
-                    skin = of.Renderer, white = ball.piece.material, whiteUv = ball.white, front = d.forwardWorld,
+                    skin = of.Renderer, white = ball.piece.material,
                     points = shape.points.Select(World).ToArray(), triangles = shape.triangles,
+                    normals = shape.points.Select(_ => d.forwardWorld).ToArray(), uv = shape.points.Select(_ => ball.white).ToArray(),
                     follows = shape.follows.Select(i => i < 0 ? -1 : vertices[i]).ToArray(),
                     rim = lids.rim.Select(i => vertices[i]).ToArray(),
                     edge = EyeSocket.InOrder(lids, edge, skin.points).Select(World).ToArray(),
@@ -87,18 +85,108 @@ namespace DocMe.EyeInstaller
             return result.Count == 2 && !IrisMatch.MakePair(avatar, result[0], result[1]) ? null : result;
         }
 
+        /// <summary>Copies of the eyes with a flat iris laid on their eyeballs, or null when an eyeball is too round for that,
+        /// does not turn with its eye or shows no painted iris.</summary>
+        public static List<EyeData> Covers(GameObject avatar, List<EyeData> eyes, List<Ball> balls, float size)
+        {
+            var result = new List<EyeData>();
+            for (int e = 0; e < eyes.Count; e++)
+            {
+                var ball = balls[e];
+                var fit = ball.Turning && ball.oneMaterial && ball.picture != null ? PaintedOn(balls, e) : null;
+                if (fit == null || !EyeCover.Lay(ball.piece, fit, ball.radius)) return null;
+                result.Add(IrisMatch.On(eyes[e], eyes[e].bone.position, fit));
+            }
+            if (result.Count == 2 && !IrisMatch.MakePair(avatar, result[0], result[1])) return null;
+
+            // The pair stands mirrored, so the ball that reaches further out decides for both.
+            float rest = Enumerable.Range(0, result.Count).Max(e => EyeCover.Rest(balls[e].piece, Placed(result[e]), size, balls[e].radius));
+            for (int e = 0; e < result.Count; e++)
+            {
+                var eye = result[e];
+                var ball = balls[e];
+                Vector3 move = Along(eye, Placed(eye).normal) * rest;
+                eye.centerWorld += move;
+                eye.frontDepthWorld -= Vector3.Dot(move, eye.forwardWorld);
+
+                var fit = Placed(eye);
+                var shape = EyeCover.Build(ball.piece, ball.mesh.Normals(eye, ball.piece.vertices), ball.uv, ball.picture, ball.white, fit, ball.radius, Mirrored(eye));
+                if (shape == null) return null;
+                Vector3 World(Vector3 p) => eye.bone.position + Along(eye, p);
+                Vector3 Turn(Vector3 v) => Along(eye, v);
+                eye.iris.socket = new SocketPlan
+                {
+                    read = () => EyeRide.Read(ball.mesh.Renderer, ball.piece.vertices, Array.ConvertAll(ball.piece.points, World), shape, fit, World(fit.centre), Turn, size, ball.radius),
+                    cover = true, skin = ball.mesh.Renderer, white = ball.piece.material,
+                    points = shape.points.Select(World).ToArray(), triangles = shape.triangles, uv = shape.uv,
+                    normals = shape.normals.Select(n => Along(eye, n)).ToArray(),
+                    away = shape.points.Select((p, i) => Along(eye, p - ball.piece.points[shape.follows[i]])).ToArray(),
+                    follows = shape.follows.Select(i => ball.piece.vertices[i]).ToArray(),
+                    rim = shape.follows.Distinct().Select(i => ball.piece.vertices[i]).ToArray(),
+                };
+                foreach (var part in ball.others)
+                    if (part.drawn && (EyeIris.Replaces(part, fit) || EyeCover.IsOn(fit, part.points) || EyeSocket.IsHighlight(part.points, ball.radius, ball.painted)))
+                        eye.iris.parts.Add((part.renderer, part.vertices.ToList()));
+            }
+            return result;
+        }
+
+        /// <summary>Reads what the shapes do to the ball, so the cover and the eye on it can follow. True when one of them moves
+        /// the eye. For an install only: it goes through every shape of the mesh.</summary>
+        public bool Ride()
+        {
+            ride = read();
+            return ride.Moving;
+        }
+
+        /// <summary>A copy of the iris painted on one of the balls. The axes run away from the nose on both sides, so one
+        /// eye's iris can stand in for the other's.</summary>
+        static IrisFit PaintedOn(List<Ball> balls, int e)
+        {
+            var iris = balls[e].painted ?? balls[balls.Count - 1 - e].painted;
+            return iris == null ? null : new IrisFit { piece = balls[e].piece, centre = iris.centre, normal = iris.normal, halfHeight = iris.halfHeight, width = iris.width, taper = iris.taper, off = iris.off };
+        }
+
+        /// <summary>Where a matched eye stands, from its bone and in its axes.</summary>
+        static IrisFit Placed(EyeData d)
+        {
+            Vector3 v = d.centerWorld - d.bone.position;
+            return new IrisFit
+            {
+                centre = new Vector3(Vector3.Dot(v, d.outwardWorld), Vector3.Dot(v, d.upWorld), Vector3.Dot(v, d.forwardWorld)),
+                normal = EyeSocket.Turned(Vector3.forward, d.iris.turnOut, d.iris.turnUp),
+                halfHeight = d.radiusWorld, width = d.iris.width, taper = d.iris.taper,
+            };
+        }
+
+        static Vector3 Along(EyeData d, Vector3 v) => d.outwardWorld * v.x + d.upWorld * v.y + d.forwardWorld * v.z;
+
+        static bool Mirrored(EyeData d) => Vector3.Dot(Vector3.Cross(d.outwardWorld, d.upWorld), d.forwardWorld) < 0f;
+
         /// <summary>The eyeball of one eye, with the bone as the origin of its points.</summary>
-        sealed class Ball
+        internal sealed class Ball
         {
             public IrisMatch.BakedPieces mesh;
             public IrisPiece piece;
             public List<IrisPiece> others;    // what else belongs to the eye
             public IrisFit painted;
             public Vector2 white;
+            public Vector2[] uv;
+            public Func<Vector2, Color> picture;
+            public bool oneMaterial;
             public float radius;
             Transform bone;                   // null when the ball does not hang on the eye bone
 
-            public static Ball Find(EyeData d, List<IrisMatch.BakedPieces> meshes, float apart)
+            public bool Turning => bone != null;
+
+            /// <summary>The eyeballs of all eyes, or null when one has none.</summary>
+            public static List<Ball> Find(List<EyeData> eyes, List<IrisMatch.BakedPieces> meshes, float apart)
+            {
+                var balls = eyes.ConvertAll(d => Find(d, meshes, apart));
+                return balls.Contains(null) ? null : balls;
+            }
+
+            static Ball Find(EyeData d, List<IrisMatch.BakedPieces> meshes, float apart)
             {
                 Ball best = null;
                 foreach (var mesh in meshes)
@@ -112,8 +200,9 @@ namespace DocMe.EyeInstaller
                         ball.piece = mesh.Only(whole, turns);
                         if (ball.piece == null || !EyeIris.IsBall(ball.piece, apart)) { ball.piece = whole; ball.bone = null; }
                         ball.radius = EyeSocket.Radius(ball.piece.points);
-                        ball.piece.material = mesh.Paint(ball.piece.vertices, out var uv);
-                        ball.painted = EyeSocket.Painted(ball.piece, uv, Picture(ball.piece.material), ball.radius, apart, out ball.white);
+                        ball.piece.material = mesh.Paint(ball.piece.vertices, out ball.uv, out ball.oneMaterial);
+                        ball.picture = Picture(ball.piece.material);
+                        ball.painted = EyeSocket.Painted(ball.piece, ball.uv, ball.picture, ball.radius, apart, out ball.white);
                         ball.others = new List<IrisPiece>();
                         foreach (var m in meshes)
                         {
@@ -191,7 +280,7 @@ namespace DocMe.EyeInstaller
             return look;
         }
 
-        /// <summary>The socket as an object of its own, for the preview.</summary>
+        /// <summary>The white as an object of its own, for the preview.</summary>
         public GameObject Show(string label, out Mesh mesh)
         {
             var parent = HeadOf(skin.sharedMesh, skin.bones);
@@ -199,9 +288,9 @@ namespace DocMe.EyeInstaller
             go.transform.SetParent(parent != null ? parent : skin.transform, false);
             mesh = new Mesh { name = go.name };
             mesh.SetVertices(points.Select(go.transform.InverseTransformPoint).ToList());
-            mesh.SetNormals(points.Select(_ => go.transform.InverseTransformDirection(front)).ToList());
+            mesh.SetNormals(normals.Select(go.transform.InverseTransformDirection).ToList());
             mesh.SetTangents(points.Select(_ => new Vector4(1f, 0f, 0f, -1f)).ToList());
-            mesh.SetUVs(0, points.Select(_ => whiteUv).ToList());
+            mesh.SetUVs(0, uv);
             mesh.SetTriangles(triangles, 0);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
@@ -239,25 +328,12 @@ namespace DocMe.EyeInstaller
             return result;
         }
 
-        /// <summary>A copy of the skin's mesh with the sockets added. <paramref name="materials"/> is null when the skin already
-        /// draws with the eyeball's material, else the skin's materials with that one as a new last slot.</summary>
+        /// <summary>A copy of the skin's mesh with the sockets or covers added. <paramref name="materials"/> is null when the skin
+        /// already draws with the eyeball's material, else the skin's materials with that one as a new last slot.</summary>
         public static Mesh Add(SkinnedMeshRenderer smr, Mesh src, List<SocketPlan> sockets, out Material[] materials)
         {
             int n = src.vertexCount;
-            var binds = src.bindposes;
-            var rig = smr.bones;
-            var counts = src.GetBonesPerVertex().ToArray();
-            var all = src.GetAllBoneWeights().ToArray();
-            var first = new int[n + 1];
-            for (int i = 0; i < n; i++) first[i + 1] = first[i] + counts[i];
-
-            var skinning = rig.Select((b, i) => b != null && i < binds.Length ? b.localToWorldMatrix * binds[i] : Matrix4x4.identity).ToArray();
-            Matrix4x4 Back(BoneWeight1[] weights)
-            {
-                var m = Matrix4x4.zero;
-                foreach (var w in weights) for (int k = 0; k < 16; k++) m[k] += skinning[w.boneIndex][k] * w.weight;
-                return m.inverse;
-            }
+            var skin = new Skinning(smr, src);
 
             var work = Object.Instantiate(src);
             work.name = src.name;
@@ -269,9 +345,11 @@ namespace DocMe.EyeInstaller
             var tangents = work.tangents.ToList();
             while (tangents.Count < n) tangents.Add(new Vector4(1f, 0f, 0f, 1f));
             var uv = new List<Vector4>();
+            var like = new List<int>();
             var added = new List<BoneWeight1[]>();
             var tris = new List<int>();
             var starts = new List<int>();
+            var backs = new List<Matrix4x4>();
 
             foreach (var s in sockets)
             {
@@ -283,13 +361,15 @@ namespace DocMe.EyeInstaller
                 for (int i = 0; i < s.points.Length; i++)
                 {
                     int of = s.follows[i];
-                    var weights = of < 0 ? whole : all.Skip(first[of]).Take(counts[of]).ToArray();
-                    var back = Back(weights);
-                    verts.Add((of < 0 ? middle : place[of]) + back.MultiplyVector(s.away[i]));
-                    normals.Add(EyeFaceMesh.Unit(back.MultiplyVector(s.front)));
-                    Vector3 side = EyeFaceMesh.Unit(back.MultiplyVector(Vector3.Cross(Vector3.up, s.front)));
-                    tangents.Add(new Vector4(side.x, side.y, side.z, -1f));
-                    uv.Add(s.whiteUv);
+                    var weights = of < 0 ? whole : skin.Of(of);
+                    var back = skin.At(weights).inverse;
+                    backs.Add(back);
+                    verts.Add(s.ride != null ? back.MultiplyPoint3x4(s.points[i] - s.ride.CoverNow(i)) : (of < 0 ? middle : place[of]) + back.MultiplyVector(s.away[i]));
+                    normals.Add(EyeFaceMesh.Unit(back.MultiplyVector(s.normals[i])));
+                    Vector3 side = EyeFaceMesh.Unit(back.MultiplyVector(Vector3.Cross(Vector3.up, s.normals[i])));
+                    tangents.Add(s.cover ? tangents[of] : new Vector4(side.x, side.y, side.z, -1f));
+                    uv.Add(s.uv[i]);
+                    like.Add(s.cover ? of : -1);
                     added.Add(weights);
                 }
                 tris.AddRange(s.triangles.Select(i => start + i));
@@ -300,7 +380,7 @@ namespace DocMe.EyeInstaller
             work.SetVertices(verts);
             work.SetNormals(normals);
             work.SetTangents(tangents);
-            EyeFaceMesh.CopyChannels(src, work, uv);
+            EyeFaceMesh.CopyChannels(src, work, uv, like);
             EyeFaceMesh.CopyWeights(src, work, added);
 
             var slots = smr.sharedMaterials;
@@ -322,6 +402,11 @@ namespace DocMe.EyeInstaller
                 for (int k = 0; k < sockets.Count; k++)
                 {
                     var s = sockets[k];
+                    if (s.ride != null)
+                    {
+                        for (int i = 0; i < s.points.Length; i++) moves[starts[k] + i] = backs[starts[k] - n + i].MultiplyVector(s.ride.Cover(shape, frame, i));
+                        continue;
+                    }
                     Vector3 middle = Vector3.zero;
                     foreach (int i in s.rim) middle += moves[i] / s.rim.Length;
                     for (int i = 0; i < s.follows.Length; i++) moves[starts[k] + i] = s.follows[i] < 0 ? middle : moves[s.follows[i]];

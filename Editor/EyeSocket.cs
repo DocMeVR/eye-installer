@@ -326,7 +326,7 @@ namespace DocMe.EyeInstaller
 
         const float Same = 0.15f;   // colours closer than this count as one
 
-        static float Distance(Color a, Color b) => (float)Math.Sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b));
+        internal static float Distance(Color a, Color b) => (float)Math.Sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b));
 
         static IEnumerable<int> Beside(int n, int k)
         {

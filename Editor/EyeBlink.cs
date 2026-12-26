@@ -305,7 +305,8 @@ namespace DocMe.EyeInstaller
             Mark(mesh, verts, gaze);
         }
 
-        internal static void Mark(Mesh mesh, IEnumerable<int> verts, IReadOnlyList<Vector4> gaze)
+        /// <param name="mark">0 for eyes that do not react to the blink</param>
+        internal static void Mark(Mesh mesh, IEnumerable<int> verts, IReadOnlyList<Vector4> gaze, float mark = 1f)
         {
             const UnityEngine.Rendering.VertexAttribute channel = UnityEngine.Rendering.VertexAttribute.TexCoord3;
             int size = mesh.HasVertexAttribute(channel) ? mesh.GetVertexAttributeDimension(channel) : 0;
@@ -315,7 +316,7 @@ namespace DocMe.EyeInstaller
             int needed = 3;
             foreach (int i in verts)
             {
-                uv[i] = new Vector4(gaze[i].x, gaze[i].y, 1f, gaze[i].w);
+                uv[i] = new Vector4(gaze[i].x, gaze[i].y, mark, gaze[i].w);
                 if (gaze[i].w != 0f) needed = 4;
             }
             EyeMeshReshader.SetUVs(mesh, 3, uv, Mathf.Max(size, needed));

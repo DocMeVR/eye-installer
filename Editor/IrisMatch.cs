@@ -12,7 +12,7 @@ namespace DocMe.EyeInstaller
         public float turnOut, turnUp;       // how the iris is turned from the avatar's forward, in degrees
         public float picture = 2f;          // width of the eye's picture over the height of the iris, see EyeMaterial.Picture
         public Material painted;            // what draws the iris
-        internal SocketPlan socket;         // for an iris painted on an eyeball: what takes the ball's place
+        internal SocketPlan socket;         // for an iris painted on an eyeball: what takes its place
 
         public SkinnedMeshRenderer renderer;
         public List<int> iris;
@@ -21,13 +21,18 @@ namespace DocMe.EyeInstaller
 
         const float MaxDifference = 0.15f;  // two irises further apart than this are not a pair
 
+        /// <summary>What the avatar's irises are painted on, if they are: eyeballs too round for a flat eye, or ones it fits
+        /// on, as those with a hollow for the iris.</summary>
+        internal enum Eyeballs { None, Round, Fitting }
+
         /// <summary>Copies of the eyes that stand on the avatar's irises, or null when one of them has none that can be
         /// matched. An eye with clicks takes the clicked part.</summary>
-        /// <param name="eyeballs">the irises are painted on eyeballs, so there is no match without a socket</param>
+        /// <param name="eyeballs">on round ones there is no match without a socket</param>
         /// <param name="socket">the ring of skin for <see cref="SocketPlan.Find"/>; null builds no sockets</param>
-        internal static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only, out bool eyeballs, int? socket = null, float size = 1f)
+        /// <param name="cover">whether the eyes may stand on eyeballs that stay</param>
+        internal static List<EyeData> Find(GameObject avatar, List<EyeData> eyes, ICollection<SkinnedMeshRenderer> only, out Eyeballs eyeballs, int? socket = null, float size = 1f, bool cover = true)
         {
-            eyeballs = false;
+            eyeballs = Eyeballs.None;
             var root = avatar.transform;
             eyes = eyes.Where(d => d.bone != null).ToList();
             if (eyes.Count == 0) return null;
@@ -47,8 +52,13 @@ namespace DocMe.EyeInstaller
                 var fit = EyeIris.Find(near, Vector3.zero, apart, d.HasSeed ? Clicked(near, d) : null);
                 if (fit == null)
                 {
-                    eyeballs = near.Any(p => EyeIris.IsBall(p, apart));
-                    return eyeballs && socket != null ? SocketPlan.Find(avatar, eyes, meshes, apart, socket.Value, size) : null;
+                    if (!near.Any(p => EyeIris.IsBall(p, apart))) return null;
+                    eyeballs = Eyeballs.Round;
+                    var balls = SocketPlan.Ball.Find(eyes, meshes, apart);
+                    if (balls == null) return null;
+                    var covered = SocketPlan.Covers(avatar, eyes, balls, size);
+                    if (covered != null) eyeballs = Eyeballs.Fitting;
+                    return socket != null ? SocketPlan.Find(avatar, eyes, meshes, balls, socket.Value, size) : cover ? covered : null;
                 }
 
                 var eye = On(d, middle, fit);
@@ -241,8 +251,16 @@ namespace DocMe.EyeInstaller
                 };
             }
 
+            /// <summary>Which way these vertices face, in the axes of an eye.</summary>
+            public Vector3[] Normals(EyeData d, int[] of)
+            {
+                var rotation = smr.transform.rotation;
+                return System.Array.ConvertAll(of, i => i < normals.Length ? Axes(rotation * normals[i], d) : Vector3.forward);
+            }
+
             /// <summary>The material most triangles between these vertices have, and the vertices' place in its picture.</summary>
-            public Material Paint(int[] of, out Vector2[] uv)
+            /// <param name="one">no triangle has another material</param>
+            public Material Paint(int[] of, out Vector2[] uv, out bool one)
             {
                 var mesh = smr.sharedMesh;
                 var all = mesh.uv;
@@ -250,13 +268,15 @@ namespace DocMe.EyeInstaller
                 var own = new HashSet<int>(of);
                 var materials = smr.sharedMaterials;
                 Material best = null;
-                int most = 0;
+                int most = 0, whole = 0;
                 for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
                 {
                     if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
                     int count = mesh.GetTriangles(s).Count(own.Contains);
+                    whole += count;
                     if (count > most) { most = count; best = materials[s]; }
                 }
+                one = best != null && most == whole;
                 return best;
             }
 
@@ -286,12 +306,7 @@ namespace DocMe.EyeInstaller
                 }
                 of = place.Keys.ToArray();
                 if (t.Count == 0) return null;
-                var rotation = smr.transform.rotation;
-                return new SocketSkin
-                {
-                    points = of.Select(i => Axes(world[i] - bone, d)).ToArray(), triangles = t.ToArray(),
-                    normals = of.Select(i => i < normals.Length ? Axes(rotation * normals[i], d) : Vector3.forward).ToArray(),
-                };
+                return new SocketSkin { points = of.Select(i => Axes(world[i] - bone, d)).ToArray(), triangles = t.ToArray(), normals = Normals(d, of) };
             }
         }
     }

@@ -139,6 +139,32 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsFalse(EyeIris.IsBall(Square(bone, 0.02f * scale), apart), "a flat sheet");
         }
 
+        [TestCase(0.1f)]
+        [TestCase(0.35f)]
+        [TestCase(0.6f)]
+        public void AnEyeballWithAHollowForTheIrisIsStillABall(float deep)
+        {
+            var ball = Ball(Vector3.zero, 0.02f);
+            for (int i = 0; i < ball.points.Length; i++)
+            {
+                Vector3 p = ball.points[i] / 0.02f;
+                float share = ((Vector2)p).magnitude / 0.6f;
+                if (share < 1f) ball.points[i] = new Vector3(p.x, p.y, 0.8f - deep * (1f - share * share)) * 0.02f;
+            }
+            Assert.IsTrue(EyeIris.IsBall(ball, Apart));
+            Assert.IsNull(EyeIris.Find(new[] { ball }, Vector3.zero, Apart), "the ball itself is no iris");
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.4f)]
+        public void AnIrisThatGoesInLikeABowlIsNoBall(float deep)
+        {
+            var bowl = Ball(Vector3.zero, 0.014f, flat: deep, hollow: true);
+            for (int i = 0; i < bowl.facing.Length; i++) bowl.facing[i] = 1f;
+            Assert.IsFalse(EyeIris.IsBall(bowl, Apart));
+            Assert.IsNotNull(EyeIris.Find(new[] { bowl }, Vector3.zero, Apart));
+        }
+
         // Measured on real avatars, in iris heights: the iris's angles and width, then the piece's place and size.
         [TestCase(true, 12.5f, -9.0f, 0.76f, -0.042f, -0.071f, -0.036f, 0.208f, 0.316f, TestName = "The new eye replaces a pupil")]
         [TestCase(true, 10.1f, -8.0f, 0.87f, -0.082f, -0.021f, -0.077f, 0.262f, 0.342f, TestName = "The new eye replaces a pupil deep in the iris")]

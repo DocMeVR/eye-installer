@@ -73,19 +73,56 @@ namespace DocMe.EyeInstaller
             float across = Mathf.Max(size.x, size.y);
             if (across < 0.25f * apart || ((Vector2)(low + high)).magnitude > 0.9f * apart || FrontShare(piece) < 0.4f) return false;
 
-            // The sphere through all points, least squares: p·p = 2 centre·p + (radius² - centre²)
+            if (FitsSphere(piece.points, apart, 0.05f, 0.8f, out var centre, out float radius)) return true;
+
+            // A deep hollow for the iris pulls the sphere out of place, so the rest of the ball has to tell: what lies well
+            // inside the sphere goes, step by step.
+            var rest = piece.points;
+            for (int round = 0; round < 8; round++)
+            {
+                Vector3 c = centre;
+                float r = radius;
+                var outer = System.Array.FindAll(rest, p => p.z <= c.z || (p - c).magnitude >= Hollow * r);
+                if (outer.Length == rest.Length) break;
+                if (outer.Length < 20 || outer.Length < 0.4f * piece.points.Length) return false;
+                rest = outer;
+                FitsSphere(rest, apart, 0f, 0f, out centre, out radius);
+            }
+            if (!FitsSphere(rest, apart, 0.02f, 0.6f, out centre, out radius)) return false;
+            // A flat ring lies on many spheres, a ball has depth.
+            Vector3 middle = Vector3.zero;
+            foreach (var p in rest) middle += p / rest.Length;
+            Vector3 thin = PlaneNormal(rest, middle);
+            if (rest.Max(p => Vector3.Dot(p, thin)) - rest.Min(p => Vector3.Dot(p, thin)) < 0.4f * radius) return false;
+            foreach (var p in piece.points)
+            {
+                Vector3 from = p - centre;
+                if (from.magnitude < Hollow * radius && (from.z < 0f || ((Vector2)from).magnitude > 0.85f * radius)) return false;
+            }
+            return true;
+        }
+
+        const float Hollow = 0.97f;        // a point this far from the ball's middle, in radii, is in a hollow
+
+        /// <summary>The sphere through the points, least squares: p·p = 2 centre·p + (radius² - centre²). True when they lie
+        /// on a wide enough part of its front.</summary>
+        static bool FitsSphere(Vector3[] points, float apart, float off, float front, out Vector3 centre, out float radius)
+        {
             var m = new double[4, 5];
-            foreach (var point in piece.points)
+            foreach (var point in points)
             {
                 Vector3 p = point / apart;
                 var row = new[] { 2.0 * p.x, 2.0 * p.y, 2.0 * p.z, 1.0, p.sqrMagnitude };
                 for (int i = 0; i < 4; i++) for (int j = 0; j < 5; j++) m[i, j] += row[i] * row[j];
             }
             var sphere = Solve(m);
-            var centre = new Vector3((float)sphere[0], (float)sphere[1], (float)sphere[2]) * apart;
-            float radius = Mathf.Sqrt(Mathf.Max(0f, (float)sphere[3] * apart * apart + centre.sqrMagnitude));
-            if (radius <= 0f || across < 1.3f * radius || high.z - centre.z < 0.8f * radius) return false;
-            return piece.points.Average(p => Mathf.Abs((p - centre).magnitude / radius - 1f)) < 0.05f;
+            Vector3 c = new Vector3((float)sphere[0], (float)sphere[1], (float)sphere[2]) * apart;
+            float r = Mathf.Sqrt(Mathf.Max(0f, (float)sphere[3] * apart * apart + c.sqrMagnitude));
+            centre = c;
+            radius = r;
+            Bounds(points, out var low, out var high);
+            if (r <= 0f || Mathf.Max(high.x - low.x, high.y - low.y) < 1.3f * r || high.z - c.z < front * r) return false;
+            return points.Average(p => Mathf.Abs((p - c).magnitude / r - 1f)) < off;
         }
 
         static bool CouldBeIris(IrisPiece piece, Vector3 bone, float apart)
@@ -299,7 +336,7 @@ namespace DocMe.EyeInstaller
 
         // ---- the edge
 
-        static void Frame(Vector3 normal, out Vector3 right, out Vector3 up)
+        internal static void Frame(Vector3 normal, out Vector3 right, out Vector3 up)
         {
             right = Vector3.Cross(Vector3.up, normal).normalized;
             up = Vector3.Cross(normal, right);
@@ -367,7 +404,7 @@ namespace DocMe.EyeInstaller
         }
 
         /// <summary>The direction in which the points spread least (Jacobi rotations on their 3 x 3 spread), out of the face.</summary>
-        static Vector3 PlaneNormal(Vector3[] points, Vector3 centre)
+        internal static Vector3 PlaneNormal(Vector3[] points, Vector3 centre)
         {
             var a = new double[3, 3];
             foreach (var p in points)
