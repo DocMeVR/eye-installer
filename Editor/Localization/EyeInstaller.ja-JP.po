@@ -252,9 +252,9 @@ msgstr "このアバターには形を写せる虹彩がないので、目は丸
 msgid "look.tooBig"
 msgstr "新しい目が大きすぎて左右がくっついています。別の部分を目と判断したようです。2ページ目で両目の虹彩をクリックしてください。"
 
-#. en: This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids to fit.
+#. en: This avatar's irises are painted on its eyeballs, so the new eye can't copy their shape. Set the size yourself, or build an eye socket.
 msgid "look.matchIris.eyeballs"
-msgstr "このアバターの虹彩は眼球に描かれています。新しい目を収めるには、まぶたの奥に眼窩が必要です。"
+msgstr "このアバターの虹彩は眼球に描かれているため、新しい目はその形を引き継げません。サイズを自分で調整するか、眼窩を作ってください。"
 
 #. en: The new eye fits on these eyeballs, so they stay and no socket is needed.
 msgid "look.matchIris.fits"
