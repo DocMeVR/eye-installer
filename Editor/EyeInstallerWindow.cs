@@ -889,11 +889,11 @@ namespace DocMe.EyeInstaller
 
         void DrawSocketChoice(bool built)
         {
-            if (!socket) GUILayout.Label(L.Text("look.matchIris.eyeballs"), _warn);
+            if (!socket) DocMeHelp.Line(L.Text("look.matchIris.eyeballs"), _warn, "look.matchIris.eyeballs");
             bool on = EditorGUILayout.ToggleLeft(GC("look.socket"), socket);
             if (on != socket) { socket = on; ShowEdge(); }
             if (!socket) return;
-            if (built && !preview.matched) { GUILayout.Label(L.Text("look.socket.none"), _warn); return; }
+            if (built && !preview.matched) { DocMeHelp.Line(L.Text("look.socket.none"), _warn, "look.socket.none"); return; }
 
             var found = preview != null && preview.sockets.Count > 0 ? preview.sockets[0] : null;
             if (found != null)
@@ -936,7 +936,7 @@ namespace DocMe.EyeInstaller
             EditorGUI.BeginChangeCheck();
             reactToBlink = EditorGUILayout.ToggleLeft(GC("look.reactToBlink"), reactToBlink);
             if (EditorGUI.EndChangeCheck()) SaveSettings();
-            if (reactToBlink && !EyeBlink.TryFind(avatar, out _, out _)) GUILayout.Label(L.Text("look.reactToBlink.none"), _warn);
+            if (reactToBlink && !EyeBlink.TryFind(avatar, out _, out _)) DocMeHelp.Line(L.Text("look.reactToBlink.none"), _warn, "look.reactToBlink.none");
         }
 
         void DrawModeChoice(bool deform, string title, string body)
@@ -1138,7 +1138,7 @@ namespace DocMe.EyeInstaller
             hides.Reload();
             SceneView.RepaintAll();
 
-            string message = EyeInstallerCore.Message(result);
+            string message = EyeInstallerCore.Message(result, out string key);
             if (!EyeInstallerCore.Succeeded(result))
             {
                 DocMeHelp.TakeNoted();
@@ -1152,7 +1152,7 @@ namespace DocMe.EyeInstaller
             if (!string.IsNullOrEmpty(hideReport)) log += "\n" + hideReport;
             GoTo(Page.Done);
             TakeNotices();
-            if (message != null) Banner(message, MessageType.Warning);
+            if (message != null) Banner(message, MessageType.Warning, key);
         }
 
 
@@ -1486,7 +1486,7 @@ namespace DocMe.EyeInstaller
         internal void AddClick(string label, IslandPick click)
         {
             bool face = MeshIslands.SelectIslandFromSeed(click.renderer, click.vertex, Vector3.zero, Vector3.forward, out _, out _).Count == 0;
-            Banner(face ? L.Text("eyes.pick.face") : null, MessageType.Warning);
+            Banner(face ? L.Text("eyes.pick.face") : null, MessageType.Warning, "eyes.pick.face");
             if (face) return;
             if (!seeds.TryGetValue(label, out var list)) seeds[label] = list = new List<IslandPick>();
             list.Add(click);

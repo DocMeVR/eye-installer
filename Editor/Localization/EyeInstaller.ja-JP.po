@@ -114,7 +114,7 @@ msgstr "シーンで虹彩をクリックしてください。クリックごと
 
 #. en: That part is too big to be an eye, so it's probably the face. Click the iris.
 msgid "eyes.pick.face"
-msgstr "大きすぎるので、目ではなく顔のようです。虹彩をクリックしてください。"
+msgstr "目には大きすぎるので顔のようです。虹彩をクリックしてください。"
 
 #. en: Undo last click
 msgid "eyes.undoClick"
@@ -346,7 +346,7 @@ msgstr "アバターが目を閉じると新しい目も反応します。平ら
 
 #. en: This avatar has no blink shape. Set Eyelids to Blendshapes in its VRC Avatar Descriptor.
 msgid "look.reactToBlink.none"
-msgstr "このアバターにはまばたきのシェイプがありません。VRC Avatar DescriptorのEyelidsをBlendshapesにしてください。"
+msgstr "このアバターにはまばたきのシェイプがありません。VRC Avatar DescriptorのEyelidsをBlendshapesにします。"
 
 #. en: Same width and height
 msgid "look.sameSize"

@@ -83,17 +83,20 @@ namespace DocMe.EyeInstaller
             || r == InstallResult.InstalledOneEye || r == InstallResult.InstalledNoBlink;
 
         /// <summary>What to tell the creator about a result, or null when there is nothing to say.</summary>
-        public static string Message(InstallResult r)
+        public static string Message(InstallResult r) => Message(r, out _);
+
+        internal static string Message(InstallResult r, out string key)
         {
+            key = null;
             switch (r)
             {
-                case InstallResult.InstalledOriginalsVisible: return L.Text("apply.originalsVisible");
-                case InstallResult.InstalledOneEye: return L.Text("apply.oneEye");
-                case InstallResult.InstalledNoBlink: return L.Text("apply.noBlink");
-                case InstallResult.NoEyes: return L.Text("apply.failed.noEyes");
-                case InstallResult.NoEyeSurface: return L.Text("apply.failed.noSurface");
-                case InstallResult.NoMaterial: return L.Text("apply.failed.noMaterial");
-                case InstallResult.Error: return L.Text("apply.failed.error");
+                case InstallResult.InstalledOriginalsVisible: return L.Text(key = "apply.originalsVisible");
+                case InstallResult.InstalledOneEye: return L.Text(key = "apply.oneEye");
+                case InstallResult.InstalledNoBlink: return L.Text(key = "apply.noBlink");
+                case InstallResult.NoEyes: return L.Text(key = "apply.failed.noEyes");
+                case InstallResult.NoEyeSurface: return L.Text(key = "apply.failed.noSurface");
+                case InstallResult.NoMaterial: return L.Text(key = "apply.failed.noMaterial");
+                case InstallResult.Error: return L.Text(key = "apply.failed.error");
                 default: return null;
             }
         }
