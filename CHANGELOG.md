@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.12.0](https://github.com/DocMeVR/eye-installer/compare/1.11.0...1.12.0) (2026-12-26)
+
+
+### Features
+
+* **help:** add How to fix buttons to the install and look warnings ([dcd2402](https://github.com/DocMeVR/eye-installer/commit/dcd24020f258410abcec19c61e163db2c5b12158))
+* **look:** warn when the new eyes are so big that they touch ([33f3399](https://github.com/DocMeVR/eye-installer/commit/33f3399225c41bcf0ff8868e44068ccc33e37a05))
+
+
+### Bug Fixes
+
+* **look:** find eyes whose eyeballs are joined in the middle of the head ([9cd10e9](https://github.com/DocMeVR/eye-installer/commit/9cd10e985d2a76096a2c1d292dcb27fd73b306a2))
+* **socket:** draw no outline along the lids ([d7b241b](https://github.com/DocMeVR/eye-installer/commit/d7b241b4b8ba8fee0813f76b44cc6f6ad3ea6cd8))
+
 ## [1.11.0](https://github.com/DocMeVR/eye-installer/compare/1.10.0...1.11.0) (2026-12-24)
 
 
