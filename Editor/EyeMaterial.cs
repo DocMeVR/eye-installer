@@ -29,19 +29,18 @@ namespace DocMe.EyeInstaller
         /// <summary>The shader lets the pupil sit off the middle: x toward the nose, y up, in shares of half the height.</summary>
         public static bool TakesPupil(Material material) => Property(material, "_PupilX") != null && Property(material, "_PupilY") != null;
 
-        /// <summary>How far an avatar's own variant moves the pupil from where the creator's material has it.</summary>
-        internal static Vector2 PupilOf(Material variant)
+        /// <summary>How far an avatar's own material moves the pupil from where the creator's one has it.</summary>
+        internal static Vector2 PupilOf(Material own, Material from)
         {
-            var from = variant != null ? variant.parent : null;
-            if (!TakesPupil(variant) || !TakesPupil(from)) return Vector2.zero;
-            float By(string ending) => variant.GetFloat(Property(variant, ending)) - from.GetFloat(Property(from, ending));
+            if (!TakesPupil(own) || !TakesPupil(from) || own.shader != from.shader) return Vector2.zero;
+            float By(string ending) => own.GetFloat(Property(own, ending)) - from.GetFloat(Property(from, ending));
             return new Vector2(By("_PupilX"), By("_PupilY"));
         }
 
         /// <summary>Moves the pupil away from where <paramref name="from"/> has it.</summary>
         internal static void MovePupil(Material material, Material from, Vector2 by)
         {
-            if (!TakesPupil(material)) return;
+            if (!TakesPupil(material) || material.shader != from.shader) return;
             void Move(string ending, float add)
             {
                 string name = Property(material, ending);
@@ -107,14 +106,20 @@ namespace DocMe.EyeInstaller
             Set(material, "_OutlineZWrite", 0f);
         }
 
-        /// <summary>Takes back what <see cref="Match"/> set on a variant.</summary>
-        internal static void Unmatch(Material variant)
+        /// <summary>Takes back what <see cref="Match"/> set on an avatar's own material.</summary>
+        internal static void Unmatch(Material own, Material from)
         {
-            void Revert(string ending) { string name = Property(variant, ending); if (name != null) variant.RevertPropertyOverride(name); }
-            Revert("_EyeWidth");
-            Revert("_EyeEgg");
-            foreach (var names in Stencil) Revert(names[0]);
-            variant.renderQueue = variant.parent.renderQueue;
+            void Back(string ending)
+            {
+                string name = Property(own, ending);
+                if (name == null) return;
+                if (own.parent == from) own.RevertPropertyOverride(name);
+                else if (from.HasFloat(name)) own.SetFloat(name, from.GetFloat(name));
+            }
+            Back("_EyeWidth");
+            Back("_EyeEgg");
+            foreach (var names in Stencil) Back(names[0]);
+            own.renderQueue = from.renderQueue;
         }
 
         // The eye shaders' ending first (lilToon's names too), then Poiyomi's.

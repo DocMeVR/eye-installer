@@ -68,7 +68,7 @@ You find these on the Look page. Some only show up when your avatar or your eye 
 - **Want the old eyes back?** On the last page, open **Advanced** and press **Remove the eyes**.
 - **Keep the folder `Assets/DocMe Generated`.** Your avatar wears the meshes in there. If one goes missing, the face disappears. The last page then shows **Rebuild from the saved settings**.
 - **Need the space?** A mesh copy can be hundreds of MB. Unused ones are deleted the next time Unity starts, or right away with **Tools > DocMe > Delete Unused Generated Meshes**.
-- **Your eye material isn't edited.** For a matched iris or a moved pupil, the avatar gets its own variant of it. Colors you change later still come through.
+- **Your eye material isn't edited.** The avatar gets its own copy, saved next to the first material of its head. If the head has none, the copy goes into a folder `EyeShader` next to the model. Change the colors on the copy. You find it on page 3 under **This avatar's copy**.
 
 ## Help
 

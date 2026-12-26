@@ -639,7 +639,7 @@ namespace DocMe.EyeInstaller
             if (EditorPrefs.GetString(PK + "loadedInstall", "") == key) return;
             EditorPrefs.SetString(PK + "loadedInstall", key);
 
-            if (r.material != null) material = r.material;
+            if (r.material != null) material = r.material; else if (r.variant != null) material = r.variant;
             eyeMesh = r.eyeMesh; inSocket = EyeInstallerCore.FromRecipe(r).inSocket;
             hideOriginal = r.hideOriginal; deformWithFace = r.deformWithFace; flattenEye = r.flattenEye;
             dropBackFaces = r.dropBackFaces; sinkIntoHead = r.sinkIntoHead; deleteOriginal = r.deleteOriginal;
@@ -650,7 +650,7 @@ namespace DocMe.EyeInstaller
             rollMode = r.rollMode;
             EyeInstallerCore.SplitSameRoll(ref rollMode, rollOffset, ref rollRightOffset);
             evenEyeShapes = r.evenEyeShapes; reactToBlink = r.reactToBlink; matchIris = r.matchIris; roundness = r.roundness; socket = r.socket; socketRing = r.socketRing;
-            pupil = EyeMaterial.PupilOf(r.variant);
+            pupil = EyeMaterial.PupilOf(r.variant, r.material);
             eyeRenderer = pinned;
             SaveSettings();
         }
@@ -763,6 +763,7 @@ namespace DocMe.EyeInstaller
                     material, typeof(Material), false);
                 MarkField("target");
                 if (material == null) DocMeHelp.Line(L.Text("look.material.missing"), _warn, "look.material.missing");
+                else if (OwnCopy() is Material own) EditorGUILayout.ObjectField(GC("look.material.own"), own, typeof(Material), false);   // to open it, it takes no other one
                 DrawEyesInProject();
 
                 EditorGUILayout.Space(6);
@@ -1228,7 +1229,8 @@ namespace DocMe.EyeInstaller
 
         internal EyeInstallerCore.Options BuildOptions() => new EyeInstallerCore.Options
         {
-            material = material,
+            material = OwnCopy() != null && Installed().recipe.material != null ? Installed().recipe.material : material,
+            copyMaterial = true,
             eyeMesh = eyeMesh,
             hideOriginal = hideOriginal,
             deleteOriginal = deleteOriginal,
@@ -1243,7 +1245,8 @@ namespace DocMe.EyeInstaller
             roundness = roundness,
             socket = socket,
             socketRing = socketRing,
-            variant = Installed() != null ? Installed().recipe.variant : null,
+            variant = OwnCopy(),
+            variantMatched = OwnCopy() != null && Installed().recipe.variantMatched,
             socketWhite = Installed() != null ? Installed().recipe.socketWhite : null,
             widthFactor = widthFactor,
             heightFactor = heightFactor,
@@ -1259,6 +1262,13 @@ namespace DocMe.EyeInstaller
             eyeRenderers = eyeRenderer != null && avatar != null && eyeRenderer.transform.IsChildOf(avatar.transform)
                 ? new List<SkinnedMeshRenderer> { eyeRenderer } : null,
         };
+
+        /// <summary>The avatar's own copy of the chosen material. The creator may also have chosen the copy itself.</summary>
+        Material OwnCopy()
+        {
+            var recipe = HasInstall() ? Installed().recipe : null;
+            return recipe != null && recipe.variant != null && (material == recipe.material || material == recipe.variant) ? recipe.variant : null;
+        }
 
         DocMeEyeInstall Installed() => avatar != null ? avatar.GetComponent<DocMeEyeInstall>() : null;
         bool HasInstall() => Installed() != null;

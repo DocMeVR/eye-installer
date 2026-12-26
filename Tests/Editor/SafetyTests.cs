@@ -70,10 +70,11 @@ namespace DocMe.EyeInstaller.Tests
             EyeInstallerCore.Install(a.root, a.Detect(), opt);
 
             Assert.AreEqual(before, File.ReadAllText(path), "an unsaved change of the creator's was written");
-            var own = a.NewMeshFiles().Concat(a.NewMaterialFiles()).ToList();
+            string copy = AssetDatabase.GetAssetPath(a.Marker.recipe.variant);
+            var own = a.NewMeshFiles().Append(copy).ToList();
             Assert.AreEqual(4, own.Count);
             foreach (var p in own) Assert.IsFalse(AssetDatabase.LoadAllAssetsAtPath(p).Any(EditorUtility.IsDirty), p + " is not saved");
-            StringAssert.Contains("_TE_PupilX: 0.1", File.ReadAllText(a.NewMaterialFiles()[0]));
+            StringAssert.Contains("_TE_PupilX: 0.1", File.ReadAllText(copy));
         }
 
         [TestCase(false)]

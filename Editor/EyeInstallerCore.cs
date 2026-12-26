@@ -73,8 +73,12 @@ namespace DocMe.EyeInstaller
             public bool coverPaint = true;
             // Moves the pupil from where the material has it: x toward the nose, y up, in shares of half the eye's height.
             public Vector2 pupil;
-            // The avatar's own variant of the material from an earlier install, used again with what was changed on it.
+            // The avatar gets a copy of the material next to the materials of its head. Off, it wears the material itself
+            // unless something has to be set on it.
+            public bool copyMaterial = false;
+            // The avatar's own material from an earlier install, used again with what was changed on it.
             public Material variant;
+            public bool variantMatched;        // and it has the shape of the iris
             public Material socketWhite;       // the same for the white of the sockets
 
             internal Options Copy() => (Options)MemberwiseClone();
@@ -148,13 +152,17 @@ namespace DocMe.EyeInstaller
         {
             if (opt.material == null) return InstallResult.NoMaterial;
             if (eyes == null || !eyes.Exists(d => d.bone != null)) return InstallResult.NoEyes;
-            var result = InstallInternal(avatar, eyes, opt, out var sink);
+            var sink = new Sink();
+            var result = InstallResult.Error;
+            try { result = InstallInternal(avatar, eyes, opt, sink); }
+            finally { if (!Succeeded(result) && sink.made != null) AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(sink.made)); }
             if (!Succeeded(result)) return result;
 
             // Record how to run this install again (after the model is reimported).
             var marker = avatar.GetComponent<DocMeEyeInstall>();
             marker.recipe = ToRecipe(avatar, eyes, opt);
             marker.recipe.variant = sink.variant;
+            marker.recipe.variantMatched = sink.shaped;
             marker.recipe.socketWhite = sink.white;
             marker.appliedAt = System.DateTime.UtcNow.Ticks;
             var paths = new List<string>();
@@ -180,7 +188,7 @@ namespace DocMe.EyeInstaller
                 horizontalOffset = o.horizontalOffset, rollOffset = o.rollOffset, evenEyeShapes = o.evenEyeShapes,
                 rollRightOffset = o.rollRightOffset, rollMode = o.rollMode, angleOut = o.angleOut, angleUp = o.angleUp,
                 reactToBlink = o.reactToBlink, matchIris = o.matchIris, roundness = o.roundness,
-                socket = o.socket, socketRing = o.socketRing, coverPaint = o.coverPaint,
+                socket = o.socket, socketRing = o.socketRing, coverPaint = o.coverPaint, copyMaterial = o.copyMaterial,
             };
             if (o.eyeRenderers != null) r.eyeRenderers.AddRange(o.eyeRenderers);
             foreach (var d in eyes)
@@ -190,7 +198,7 @@ namespace DocMe.EyeInstaller
 
         public static Options FromRecipe(DocMeEyeRecipe r) => new Options
         {
-            material = r.material, eyeMesh = r.eyeMesh, hideOriginal = r.hideOriginal, deformWithFace = r.deformWithFace,
+            material = r.material != null ? r.material : r.variant, eyeMesh = r.eyeMesh, hideOriginal = r.hideOriginal, deformWithFace = r.deformWithFace,
             // Version 0 put the eye at the iris depth even with this off, so a rebuild leaves it there.
             inSocket = r.inSocket || (r.version == 0 && r.hideOriginal),
             flattenEye = r.flattenEye, dropBackFaces = r.dropBackFaces, sinkIntoHead = r.sinkIntoHead,
@@ -198,7 +206,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, variant = r.variant, pupil = EyeMaterial.PupilOf(r.variant),
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, copyMaterial = r.copyMaterial, variant = r.variant, variantMatched = r.variantMatched, pupil = EyeMaterial.PupilOf(r.variant, r.material),
             socketWhite = r.socketWhite, coverPaint = r.coverPaint,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
@@ -245,7 +253,7 @@ namespace DocMe.EyeInstaller
             return lost;
         }
 
-        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt, out Sink sink)
+        static InstallResult InstallInternal(GameObject avatar, List<EyeData> eyes, Options opt, Sink sink)
         {
             SafeEdit.Record(avatar, "Install DocMe Eyes");
 
@@ -257,7 +265,7 @@ namespace DocMe.EyeInstaller
             marker.forwardOffset = opt.depthOffset;
             marker.verticalOffset = opt.verticalOffset;
 
-            sink = new Sink { marker = marker };
+            sink.marker = marker;
             opt = Run(avatar, eyes, opt, sink);
             EditorUtility.SetDirty(avatar);
 
@@ -458,18 +466,23 @@ namespace DocMe.EyeInstaller
             public readonly HashSet<SkinnedMeshRenderer> joins = new HashSet<SkinnedMeshRenderer>();   // the meshes that get the new eyes
             public bool reacts;
             public Material variant, white;
+            public Material made;              // the copy, when this install made it
+            public bool shaped;
 
-            /// <summary>The material the new eyes wear. The creator's own one is never written: with the shape of an iris or
-            /// a moved pupil the avatar gets a variant of it, which follows every other change made to it.</summary>
-            public Material Worn(Options opt, IrisMatch iris)
+            /// <summary>The material the new eyes wear. The creator's own one is never written, the avatar gets a copy.</summary>
+            public Material Worn(GameObject avatar, List<EyeData> eyes, Options opt, IrisMatch iris)
             {
-                bool shaped = iris != null && EyeMaterial.Changes(opt.material, iris);
+                shaped = iris != null && EyeMaterial.Changes(opt.material, iris);
                 bool moved = opt.pupil != Vector2.zero && EyeMaterial.TakesPupil(opt.material);
-                if (!shaped && !moved) return opt.material;
-                if (IsPreview) preview.variant = variant = new Material(opt.material) { hideFlags = HideFlags.HideAndDontSave };
-                else variant = EyeVariant.For(opt.material, opt.variant, marker.gameObject.name);
+                var earlier = opt.variant != null && opt.variant != opt.material && AssetDatabase.Contains(opt.variant) ? opt.variant : null;
+                bool unshape = earlier != null && !shaped && (opt.variantMatched || earlier.parent != null);
+                if (!shaped && !moved && !opt.copyMaterial) return opt.material;
+
+                if (IsPreview) preview.variant = variant = new Material(earlier != null ? earlier : opt.material) { hideFlags = HideFlags.HideAndDontSave };
+                else if (earlier != null) { Undo.RecordObject(earlier, "Install DocMe Eyes"); variant = earlier; }
+                else variant = made = EyeVariant.Copy(opt.material, avatar, EyeBlink.Head(avatar) ?? iris?.renderer ?? eyes.Find(d => d.renderer != null)?.renderer);
                 if (shaped) EyeMaterial.Match(variant, iris);
-                else if (!IsPreview) EyeMaterial.Unmatch(variant);
+                else if (unshape) EyeMaterial.Unmatch(variant, opt.material);
                 EyeMaterial.MovePupil(variant, opt.material, opt.pupil);
                 if (!IsPreview) EditorUtility.SetDirty(variant);
                 return variant;
@@ -518,7 +531,7 @@ namespace DocMe.EyeInstaller
             }
             if (opt.material != null)
             {
-                var worn = sink.Worn(opt, iris);
+                var worn = sink.Worn(avatar, eyes, opt, iris);
                 opt = opt.Copy();
                 opt.material = worn;
             }

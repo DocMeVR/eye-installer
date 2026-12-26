@@ -115,6 +115,37 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
+        public void AnInstallFromTheWindowGivesTheAvatarACopy()
+        {
+            Assert.IsTrue(window.BuildOptions().copyMaterial);
+        }
+
+        [Test]
+        public void TheCopyIsUsedAgainForItsOwnMaterialOnly()
+        {
+            var opt = a.Options(deform: true); opt.copyMaterial = true;
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            var copy = a.Marker.recipe.variant;
+            window.ChangeAvatar(a.root);
+            Assert.AreEqual(a.eye, window.BuildOptions().material);
+            Assert.AreEqual(copy, window.BuildOptions().variant);
+
+            window.LoadPreset(Preset(p => p.material = copy));
+            Assert.AreEqual(a.eye, window.BuildOptions().material, "the creator chose the copy itself");
+            Assert.AreEqual(copy, window.BuildOptions().variant);
+
+            window.LoadPreset(Preset(p => p.material = a.face));
+            Assert.AreEqual(a.face, window.BuildOptions().material);
+            Assert.IsNull(window.BuildOptions().variant);
+
+            a.Marker.recipe.material = null;   // deleted from the project
+            a.Marker.appliedAt++;
+            window.ChangeAvatar(OtherAvatar());
+            window.ChangeAvatar(a.root);
+            Assert.AreEqual(copy, window.BuildOptions().material);
+        }
+
+        [Test]
         public void AReopenedWindowStillKnowsTheEyeMesh()
         {
             var opt = a.Options(); opt.eyeRenderers = new List<SkinnedMeshRenderer> { a.body };

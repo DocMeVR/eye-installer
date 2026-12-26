@@ -156,7 +156,7 @@ namespace DocMe.EyeInstaller
                 changed = false;
                 while (watch.ElapsedMilliseconds < milliseconds)
                 {
-                    if (eyes.TryDequeue(out string path)) { eye(path); changed = true; }
+                    if (eyes.TryDequeue(out string path)) { if (!EyeVariant.IsCopy(path)) { eye(path); changed = true; } }
                     // A project that saves its assets as binary: only Unity can say what they use.
                     else if (!binary.TryDequeue(out path)) return through;
                     else if (AssetDatabase.GetDependencies(path, false).Any(shaders.Contains)) eyes.Enqueue(path);
@@ -164,7 +164,7 @@ namespace DocMe.EyeInstaller
                 return false;
             }
 
-            // The variants the installer makes belong to one avatar each.
+            // What the installer makes belongs to one avatar each.
             static bool Listed(string path) => path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(SourceModel.GenRoot + "/", StringComparison.Ordinal);
         }
     }

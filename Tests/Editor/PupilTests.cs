@@ -60,6 +60,8 @@ namespace DocMe.EyeInstaller.Tests
             var second = New("Eye 10", a.face);
             var first = New("Eye 9", second);
 
+            Assert.IsTrue(EyeVariant.IsCopy(AssetDatabase.GetAssetPath(EyeVariant.Copy(second, a.root, a.body))));   // one avatar's own, no eye to choose from
+
             var finder = new EyeFinder(TestAvatar.Folder);
             CollectionAssert.AreEqual(new[] { first, second }, Search(finder));
             finder.Look();
@@ -174,7 +176,7 @@ namespace DocMe.EyeInstaller.Tests
             EyeMaterial.Match(worn, new IrisMatch { width = 0.8f, taper = 0.1f });
             EyeMaterial.MovePupil(worn, a.eye, new Vector2(0.1f, 0f));
             Assert.AreEqual(0.8f, worn.GetFloat("_TE_EyeWidth"));
-            EyeMaterial.Unmatch(worn);
+            EyeMaterial.Unmatch(worn, a.eye);
             Assert.AreEqual(1f, worn.GetFloat("_TE_EyeWidth"));
             Assert.AreEqual(0f, worn.GetFloat("_TE_EyeEgg"));
             Assert.AreEqual(0.1f, worn.GetFloat("_TE_PupilX"), 1e-5f);

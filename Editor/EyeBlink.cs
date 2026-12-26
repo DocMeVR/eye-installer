@@ -47,6 +47,20 @@ namespace DocMe.EyeInstaller
             return false;
         }
 
+        /// <summary>The mesh of the head: the one the avatar speaks with, else the one it blinks with. Null without either.</summary>
+        internal static SkinnedMeshRenderer Head(GameObject avatar)
+        {
+            foreach (var c in avatar.GetComponents<MonoBehaviour>())
+            {
+                if (c == null || c.GetType().Name != "VRCAvatarDescriptor") continue;
+                using (var so = new SerializedObject(c))
+                    foreach (var name in new[] { "VisemeSkinnedMesh", "customEyeLookSettings.eyelidsSkinnedMesh" })
+                        if (so.FindProperty(name)?.objectReferenceValue is SkinnedMeshRenderer mesh && Usable(mesh, avatar)) return mesh;
+                break;
+            }
+            return null;
+        }
+
         static bool Usable(SkinnedMeshRenderer face, GameObject avatar)
             => face != null && face.sharedMesh != null && face.transform.IsChildOf(avatar.transform);
 

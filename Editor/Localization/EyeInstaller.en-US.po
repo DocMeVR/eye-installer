@@ -145,7 +145,13 @@ msgid "look.material"
 msgstr "Eye material"
 
 msgid "look.material.tip"
-msgstr "One of the DocMe eye materials. You can swap it later on the renderer."
+msgstr "One of the DocMe eye materials. The avatar gets its own copy, saved next to the head's first material."
+
+msgid "look.material.own"
+msgstr "This avatar's copy"
+
+msgid "look.material.own.tip"
+msgstr "The avatar wears this copy. Change its colors here, the eye material above stays as it is."
 
 msgid "look.material.missing"
 msgstr "Pick an eye material to continue."

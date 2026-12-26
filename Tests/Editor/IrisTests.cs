@@ -339,7 +339,7 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
-        public void TheCreatorsMaterialStaysAsItIsAndTheAvatarsFollowsIt()
+        public void TheCreatorsMaterialStaysAsItIsAndTheAvatarHasACopy()
         {
             Install();
             var worn = Eye("L").GetComponent<MeshRenderer>().sharedMaterial;
@@ -350,7 +350,7 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(TestAvatar.OnDisk(worn));
 
             a.eye.SetColor("_Color", Color.red);
-            Assert.AreEqual(Color.red, worn.GetColor("_Color"));
+            Assert.AreNotEqual(Color.red, worn.GetColor("_Color"));
             Assert.AreEqual(Width, worn.GetFloat("_TE_EyeWidth"), 0.015f);
         }
 

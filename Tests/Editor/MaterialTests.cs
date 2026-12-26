@@ -1,0 +1,168 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using Result = DocMe.EyeInstaller.EyeInstallerCore.InstallResult;
+
+namespace DocMe.EyeInstaller.Tests
+{
+    /// <summary>The material an avatar wears: its place and what is kept of it.</summary>
+    public class MaterialTests
+    {
+        TestAvatar a;
+
+        [SetUp]
+        public void SetUp()
+        {
+            a = new TestAvatar();
+            a.eye.shader = a.EyeShader();
+            a.eye.renderQueue = 2450;
+        }
+
+        [TearDown] public void TearDown() => a.Dispose();
+
+        EyeInstallerCore.Options Copy(bool deform = true) { var o = a.Options(deform); o.copyMaterial = true; return o; }
+        Result Apply(EyeInstallerCore.Options o) => EyeInstallerCore.Apply(a.root, a.Detect, o, out _);
+        EyeInstallerCore.Options Again() => EyeInstallerCore.FromRecipe(a.Marker.recipe);
+        Material Worn => a.Marker.recipe.variant;
+        static string PathOf(Object o) => AssetDatabase.GetAssetPath(o);
+        static List<string> Files() => Directory.GetFiles(TestAvatar.Folder, "*.mat", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')).OrderBy(p => p).ToList();
+
+        // ---- the avatar's copy
+
+        [Test]
+        public void TheCopyLiesNextToTheHeadsFirstMaterial()
+        {
+            Assert.AreEqual(Result.Installed, Apply(Copy()));
+            Assert.AreEqual(TestAvatar.Folder + "/TestEye " + a.root.name + ".mat", PathOf(Worn));
+            Assert.IsNull(Worn.parent, "a copy, no variant");
+            Assert.AreEqual(Worn, a.body.sharedMaterials.Last());
+            Assert.AreEqual(a.eye, a.Marker.recipe.material);
+            Assert.IsTrue(EyeVariant.IsCopy(PathOf(Worn)));
+            Assert.IsFalse(EyeVariant.IsCopy(PathOf(a.eye)));
+            StringAssert.Contains("DocMeEyeCopy", File.ReadAllText(PathOf(Worn) + ".meta"), "known as a copy after a restart too");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AHeadWithoutAMaterialFileGetsAFolderNextToItsModel(bool unsaved)
+        {
+            a.body.sharedMaterials = new[] { unsaved ? a.Keep(new Material(a.face)) : null };
+            Apply(Copy(deform: false));
+            Assert.AreEqual(TestAvatar.Folder + "/EyeShader/TestEye " + a.root.name + ".mat", PathOf(Worn));
+        }
+
+        [Test]
+        public void TheHeadIsTheMeshTheAvatarSpeaksWith()
+        {
+            a.Dispose();
+            a = new TestAvatar(blink: true);
+            AssetDatabase.CreateFolder(TestAvatar.Folder, "Hood");
+            var hood = new Material(a.face);
+            AssetDatabase.CreateAsset(hood, TestAvatar.Folder + "/Hood/Hood.mat");
+            var other = new GameObject("Hood").AddComponent<SkinnedMeshRenderer>();
+            other.transform.SetParent(a.root.transform, false);
+            other.bones = a.body.bones;
+            other.sharedMesh = a.source;
+            other.sharedMaterials = new[] { hood };
+            Assert.AreEqual(a.body, EyeBlink.Head(a.root), "the one it blinks with");
+            using (var so = new SerializedObject(a.root.GetComponents<MonoBehaviour>().First(c => c.GetType().Name == "VRCAvatarDescriptor")))
+            {
+                so.FindProperty("VisemeSkinnedMesh").objectReferenceValue = other;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Apply(Copy());
+            Assert.AreEqual(TestAvatar.Folder + "/Hood", Path.GetDirectoryName(PathOf(Worn)).Replace('\\', '/'));
+        }
+
+        [Test]
+        public void AnotherInstallKeepsTheCopyAndWhatWasChangedOnIt()
+        {
+            Apply(Copy());
+            var copy = Worn;
+            copy.SetColor("_Color", Color.green);
+            copy.SetFloat("_TE_EyeWidth", 0.7f);
+            var files = Files();
+
+            Apply(Again());
+            Assert.AreEqual(copy, Worn);
+            Assert.AreEqual(Color.green, copy.GetColor("_Color"));
+            Assert.AreEqual(0.7f, copy.GetFloat("_TE_EyeWidth"));
+            CollectionAssert.AreEqual(files, Files());
+
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Again());
+            Assert.AreEqual(Color.green, a.body.sharedMaterials.Last().GetColor("_Color"), "the preview shows it too");
+            preview.Restore();
+        }
+
+        [Test]
+        public void ACopyLosesTheIrissShapeAgainButNothingElse()
+        {
+            Apply(Copy());
+            var iris = new IrisMatch { width = 0.8f, painted = a.face };
+            EyeMaterial.Match(Worn, iris);
+            Worn.SetColor("_Color", Color.green);
+            var plain = Again();
+            plain.variantMatched = true;
+            Apply(plain);
+            Assert.AreEqual(a.eye.GetFloat("_TE_EyeWidth"), Worn.GetFloat("_TE_EyeWidth"));
+            Assert.AreEqual(Color.green, Worn.GetColor("_Color"));
+            Assert.IsFalse(a.Marker.recipe.variantMatched);
+        }
+
+        [Test]
+        public void AnInstallFromBeforeKeepsItsMaterial()
+        {
+            Apply(a.Options());
+            Assert.IsNull(Worn);
+            Assert.AreEqual(a.eye, a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.IsFalse(EyeInstallerCore.FromRecipe(new DocMeEyeRecipe()).copyMaterial);
+
+            var variant = new Material(a.eye) { parent = a.eye };
+            AssetDatabase.CreateAsset(variant, TestAvatar.Folder + "/Old.mat");
+            variant.SetFloat("_TE_EyeWidth", 0.8f);
+            variant.SetColor("_Color", Color.green);
+            var old = Copy();
+            old.variant = variant;
+            Apply(old);
+            Assert.AreEqual(variant, Worn);
+            Assert.AreEqual(a.eye, variant.parent, "still follows the creator's material");
+            Assert.AreEqual(a.eye.GetFloat("_TE_EyeWidth"), variant.GetFloat("_TE_EyeWidth"));
+            Assert.AreEqual(Color.green, variant.GetColor("_Color"));
+        }
+
+        [Test]
+        public void WithoutTheCreatorsMaterialTheCopyTakesItsPlace()
+        {
+            Apply(Copy());
+            var copy = Worn;
+            a.Marker.recipe.material = null;
+            Assert.AreEqual(Result.Installed, Apply(Again()));
+            Assert.AreEqual(copy, a.Marker.recipe.material);
+            Assert.AreNotEqual(copy, Worn);
+        }
+
+        [Test]
+        public void WhatCannotBeInstalledLeavesNoCopy()
+        {
+            a.Dispose();
+            a = new TestAvatar(eyesOnFace: false);
+            a.body.enabled = false;
+            var files = Files();
+            var o = Copy();
+            Assert.AreEqual(Result.NoEyeSurface, EyeInstallerCore.Apply(a.root, () => a.Detect().ConvertAll(d => { d.renderer = null; d.island.Clear(); return d; }), o, out _));
+            CollectionAssert.AreEqual(files, Files());
+            CollectionAssert.IsEmpty(a.NewMaterialFiles(), "without a head it would lie there");
+        }
+
+        [Test]
+        public void ThePreviewMakesNoCopy()
+        {
+            var files = Files();
+            EyeInstallerCore.Preview(a.root, a.Detect(), Copy()).Restore();
+            CollectionAssert.AreEqual(files, Files());
+        }
+    }
+}
