@@ -477,13 +477,13 @@ namespace DocMe.EyeInstaller.Tests
             a.face.shader = a.EyeShader();
             a.face.renderQueue = 2450;
             a.face.SetFloat("_TE_StencilRef", 7f);
-            var iris = new IrisMatch { width = 1f, painted = a.Keep(new Material(Shader.Find("Standard"))) };
-            Assert.IsFalse(EyeMaterial.Changes(a.face, iris) && !EyeMaterial.TakesShape(a.face));
+            Assert.IsFalse(EyeMaterial.TakesStencil(a.face, a.Keep(new Material(Shader.Find("Standard")))));
+            Assert.IsFalse(EyeMaterial.TakesStencil(a.face, null));
 
             var hairy = a.Keep(new Material(a.StencilShader()) { renderQueue = 2461 });
             hairy.SetFloat("_StencilRef", 5f); hairy.SetFloat("_StencilPass", 2f);
-            iris.painted = hairy;
-            EyeMaterial.Match(a.eye, iris);
+            Assert.IsTrue(EyeMaterial.TakesStencil(a.face, hairy));
+            EyeMaterial.TakeStencil(a.eye, hairy);
             Assert.AreEqual(2461, a.eye.renderQueue);
             Assert.AreEqual(5f, a.eye.GetFloat("_TE_StencilRef"));
             Assert.AreEqual(2f, a.eye.GetFloat("_TE_StencilPass"));

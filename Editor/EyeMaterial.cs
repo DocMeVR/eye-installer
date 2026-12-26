@@ -65,18 +65,12 @@ namespace DocMe.EyeInstaller
         /// <summary>How far a reused iris is widened, so its edge does not cut into the drawn one.</summary>
         internal static float Rim(Material material) => HasMargin(material) ? 1.04f : EyeInstallerCore.OwnSize;
 
-        /// <summary>Whether <see cref="Match"/> has anything to set on it.</summary>
-        internal static bool Changes(Material material, IrisMatch iris) => TakesShape(material) || ShowsThrough(material, iris);
-
-        /// <summary>The drawing slot <see cref="Match"/> gives a material.</summary>
-        internal static int Slot(Material material, IrisMatch iris) => ShowsThrough(material, iris) ? iris.painted.renderQueue : material.renderQueue;
+        /// <summary>Whether <see cref="TakeStencil"/> has anything to set on it.</summary>
+        internal static bool TakesStencil(Material material, Material old) => UsesStencil(old) && Property(material, "_StencilRef") != null;
 
         /// <summary>Whether it is only drawn where another part of the avatar left a mark, so it has to come after that part.</summary>
-        internal static bool WaitsForMark(Material material, IrisMatch iris)
-        {
-            var from = iris != null && ShowsThrough(material, iris) ? iris.painted : material;
-            return Compares(from, Property(from, "_StencilComp") ?? Property(from, "_StencilCompareFunction"));
-        }
+        internal static bool WaitsForMark(Material material) =>
+            Compares(material, Property(material, "_StencilComp") ?? Property(material, "_StencilCompareFunction"));
 
         static bool Compares(Material material, string property)
         {
@@ -89,23 +83,20 @@ namespace DocMe.EyeInstaller
         internal static bool Veils(Material material) => material != null && material.renderQueue >= (int)RenderQueue.Geometry
             && material.HasFloat("_DstBlend") && material.GetFloat("_DstBlend") != (float)BlendMode.Zero && material.HasFloat("_ZWrite") && material.GetFloat("_ZWrite") != 0f;
 
-        static bool ShowsThrough(Material material, IrisMatch iris) =>
-            iris.painted != null && UsesStencil(iris.painted) && Property(material, "_StencilRef") != null;
-
-        /// <summary>Gives the material the iris's shape, and lets it show through the hair where the iris did.</summary>
+        /// <summary>Gives the material the iris's shape.</summary>
         internal static void Match(Material material, IrisMatch iris)
         {
-            if (TakesShape(material))
-            {
-                Set(material, "_EyeWidth", iris.width);
-                Set(material, "_EyeEgg", iris.taper);
-            }
-            var own = iris.painted;
-            if (!ShowsThrough(material, iris)) return;
-            material.renderQueue = own.renderQueue;
+            Set(material, "_EyeWidth", iris.width);
+            Set(material, "_EyeEgg", iris.taper);
+        }
+
+        /// <summary>Lets the material show through the hair where the old eye did.</summary>
+        internal static void TakeStencil(Material material, Material old)
+        {
+            material.renderQueue = old.renderQueue;
             foreach (var names in Stencil)
                 foreach (var name in names)
-                    if (own.HasFloat(name)) { Set(material, names[0], own.GetFloat(name)); break; }
+                    if (old.HasFloat(name)) { Set(material, names[0], old.GetFloat(name)); break; }
         }
 
         // lilToon, MToon, UTS and Poiyomi, in this order of names.
@@ -130,17 +121,23 @@ namespace DocMe.EyeInstaller
         /// <summary>Takes back what <see cref="Match"/> set on an avatar's own material.</summary>
         internal static void Unmatch(Material own, Material from)
         {
-            void Back(string ending)
-            {
-                string name = Property(own, ending);
-                if (name == null) return;
-                if (own.parent == from) own.RevertPropertyOverride(name);
-                else if (from.HasFloat(name)) own.SetFloat(name, from.GetFloat(name));
-            }
-            Back("_EyeWidth");
-            Back("_EyeEgg");
-            foreach (var names in Stencil) Back(names[0]);
+            Back(own, from, "_EyeWidth");
+            Back(own, from, "_EyeEgg");
+        }
+
+        /// <summary>Takes back what <see cref="TakeStencil"/> set on it.</summary>
+        internal static void DropStencil(Material own, Material from)
+        {
+            foreach (var names in Stencil) Back(own, from, names[0]);
             own.renderQueue = from.renderQueue;
+        }
+
+        static void Back(Material own, Material from, string ending)
+        {
+            string name = Property(own, ending);
+            if (name == null) return;
+            if (own.parent == from) own.RevertPropertyOverride(name);
+            else if (from.HasFloat(name)) own.SetFloat(name, from.GetFloat(name));
         }
 
         // The eye shaders' ending first (lilToon's names too), then Poiyomi's.
@@ -151,8 +148,9 @@ namespace DocMe.EyeInstaller
             new[] { "_StencilFail", "_StencilFailOp" }, new[] { "_StencilZFail", "_StencilZFailOp" },
         };
 
-        static bool UsesStencil(Material own)
+        internal static bool UsesStencil(Material own)
         {
+            if (own == null) return false;
             float Get(params string[] names) { foreach (var n in names) if (own.HasFloat(n)) return own.GetFloat(n); return 0f; }
             return Compares(own, own.HasFloat("_StencilComp") ? "_StencilComp" : "_StencilCompareFunction") || Get("_StencilPass", "_StencilPassOp") != 0f;
         }

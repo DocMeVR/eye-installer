@@ -69,6 +69,7 @@ You find these on the Look page. Some only show up when your avatar or your eye 
 - **Keep the folder `Assets/DocMe Generated`.** Your avatar wears the meshes in there. If one goes missing, the face disappears. The last page then shows **Rebuild from the saved settings**.
 - **Need the space?** A mesh copy can be hundreds of MB. Unused ones are deleted the next time Unity starts, or right away with **Tools > DocMe > Delete Unused Generated Meshes**.
 - **Your eye material isn't edited.** The avatar gets its own copy, saved next to the first material of its head. If the head has none, the copy goes into a folder `EyeShader` next to the model. Change the colors on the copy. You find it on page 3 under **This avatar's copy**.
+- **Eyes that show through the hair** still do. If the old eye had stencil settings and the new eye's shader has them too, the copy takes them over.
 
 ## Help
 

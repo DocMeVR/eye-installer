@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using DocMe.HideIslands;
 using UnityEditor;
 using UnityEngine;
 using Result = DocMe.EyeInstaller.EyeInstallerCore.InstallResult;
@@ -94,6 +95,16 @@ namespace DocMe.EyeInstaller.Tests
             Apply(Copy());
             Assert.AreEqual(2450, Worn.renderQueue);
 
+            a.eye.SetFloat("_TE_StencilComp", 8f);
+            Assert.IsFalse(EyeMaterial.WaitsForMark(a.eye));
+            var old = Marked(5f, a.ReadingShader());
+            old.renderQueue = 2450;
+            old.SetFloat("_StencilComp", (float)UnityEngine.Rendering.CompareFunction.NotEqual);
+            EyeInstallerCore.Revert(a.root);
+            Painted(old);
+            Apply(Copy());
+            Assert.AreEqual((float)UnityEngine.Rendering.CompareFunction.NotEqual, Worn.GetFloat("_TE_StencilComp"));
+            Assert.AreEqual(2450, Worn.renderQueue, "the old eye waited for it too");
         }
 
         [TestCase("after the eyes")]
@@ -108,6 +119,124 @@ namespace DocMe.EyeInstaller.Tests
             Apply(a.Options());
             Assert.IsNull(Worn, "the creator's material will do");
             Assert.AreEqual(a.eye, a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial);
+        }
+
+        // ---- the stencil settings of the old eye
+
+        Material Marked(float mark, Shader shader = null)
+        {
+            var m = a.Keep(new Material(shader != null ? shader : a.StencilShader()) { renderQueue = 2461 });
+            m.SetFloat("_StencilRef", mark);
+            m.SetFloat("_StencilPass", 2f);
+            return m;
+        }
+
+        /// <summary>The mole and the eyes get a material of their own.</summary>
+        void Painted(Material eyes, Material mole = null)
+        {
+            var t = a.source.triangles;
+            int[] Of(int from, int to) => t.Where((_, i) => t[i - i % 3] >= from && t[i - i % 3] < to).ToArray();
+            var parts = new[] { Of(0, a.eyeVertex), Of(a.moleVertex, a.source.vertexCount), Of(a.eyeVertex, a.moleVertex) };
+            a.source.subMeshCount = parts.Length;
+            for (int s = 0; s < parts.Length; s++) a.source.SetTriangles(parts[s], s);
+            a.body.sharedMaterials = new[] { a.face, mole != null ? mole : a.face, eyes };
+        }
+
+        [Test]
+        public void TheNewEyeShowsThroughTheHairWhereTheOldOneDid([Values] bool deform)
+        {
+            Painted(Marked(5f));
+            a.eye.SetFloat("_TE_StencilRef", 1f);
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Copy(deform));
+            var shown = deform ? a.body.sharedMaterials.Last() : preview.eyes[0].GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.AreEqual((5f, 2461), (shown.GetFloat("_TE_StencilRef"), shown.renderQueue));
+            preview.Restore();
+
+            Assert.AreEqual(Result.Installed, Apply(Copy(deform)));
+            Assert.AreEqual((5f, 2f, 2461), (Worn.GetFloat("_TE_StencilRef"), Worn.GetFloat("_TE_StencilPass"), Worn.renderQueue));
+            Assert.AreEqual((1f, 2450), (a.eye.GetFloat("_TE_StencilRef"), a.eye.renderQueue), "the creator's material");
+            Assert.IsTrue(a.Marker.recipe.variantStencil);
+            Assert.IsFalse(a.Marker.recipe.variantMatched);
+        }
+
+        [Test]
+        public void WhenTheOldEyeHasNoneAnyMoreTheCopyLosesThem()
+        {
+            var old = Marked(5f);
+            Painted(old);
+            a.eye.SetFloat("_TE_StencilRef", 1f);
+            Apply(Copy());
+            Worn.SetColor("_Color", Color.green);
+            Worn.SetFloat("_TE_EyeWidth", 0.7f);
+            old.SetFloat("_StencilPass", 0f);
+            Apply(Again());
+            Assert.AreEqual((1f, 0f, 2450), (Worn.GetFloat("_TE_StencilRef"), Worn.GetFloat("_TE_StencilPass"), Worn.renderQueue));
+            Assert.AreEqual((Color.green, 0.7f), (Worn.GetColor("_Color"), Worn.GetFloat("_TE_EyeWidth")), "what was changed on it");
+            Assert.IsFalse(a.Marker.recipe.variantStencil);
+
+            Worn.SetFloat("_TE_StencilRef", 3f);
+            Apply(Again());
+            Assert.AreEqual(3f, Worn.GetFloat("_TE_StencilRef"), "set by hand");
+        }
+
+        [Test]
+        public void TheBiggestPartOfTheOldEyeDecides()
+        {
+            Painted(Marked(5f), Marked(9f));
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Apply(a.root, () =>
+            {
+                var eyes = a.Detect();
+                foreach (var d in eyes)
+                    d.seeds = new List<IslandPick> { new IslandPick { renderer = a.body, vertex = a.moleVertex }, new IslandPick { renderer = a.body, vertex = a.eyeVertex + (d.label == "L" ? 0 : 9) } };
+                return eyes;
+            }, Copy(), out _));
+            Assert.AreEqual(5f, Worn.GetFloat("_TE_StencilRef"));
+        }
+
+        [Test]
+        public void TheIrisDecidesBeforeBiggerPartsRoundIt()
+        {
+            const int corners = 32;
+            int first = a.source.vertexCount;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                var v = new List<Vector3> { Vector3.zero };
+                var t = new List<int>();
+                for (int i = 0; i < corners; i++)
+                {
+                    v.Add(Quaternion.Euler(0f, 0f, i * 360f / corners) * Vector3.right * 0.009f);
+                    t.AddRange(new[] { 0, 1 + i, 1 + (i + 1) % corners });
+                }
+                a.AddPart(v.Select(p => p + new Vector3(side * 0.03f, 1.55f, 0.0735f)).ToList(), t, side < 0f ? 1 : 2);
+            }
+            var all = a.source.triangles;
+            int[] Of(int from, int to) => all.Where((_, i) => all[i - i % 3] >= from && all[i - i % 3] < to).ToArray();
+            var parts = new[] { Of(0, a.eyeVertex), Of(a.eyeVertex, first), Of(first, int.MaxValue) };
+            a.source.subMeshCount = parts.Length;
+            for (int s = 0; s < parts.Length; s++) a.source.SetTriangles(parts[s], s);
+            a.body.sharedMaterials = new[] { a.face, Marked(9f), Marked(5f) };
+
+            Assert.AreEqual(Result.Installed, Apply(Copy()));
+            Assert.AreEqual(5f, Worn.GetFloat("_TE_StencilRef"));
+            Assert.IsFalse(a.Marker.matched);
+        }
+
+        [Test]
+        public void NothingToTakeOverChangesNothing()
+        {
+            Painted(a.face, Marked(9f));
+            Apply(Copy());
+            Assert.AreEqual((0f, 2450), (Worn.GetFloat("_TE_StencilRef"), Worn.renderQueue), "only the mole has one");
+            EyeInstallerCore.Revert(a.root);
+
+            Painted(Marked(5f));
+            Apply(a.Options());
+            Assert.IsNull(Worn, "an install from before the copies");
+
+            a.eye.shader = a.VeilShader();
+            a.eye.renderQueue = 2450;
+            Apply(Copy());
+            Assert.AreEqual(2450, Worn.renderQueue, "an eye without such settings");
         }
 
         // ---- the avatar's copy

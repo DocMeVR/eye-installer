@@ -79,6 +79,7 @@ namespace DocMe.EyeInstaller
             // The avatar's own material from an earlier install, used again with what was changed on it.
             public Material variant;
             public bool variantMatched;        // and it has the shape of the iris
+            public bool variantStencil;        // and the old eye's stencil settings
             public Material socketWhite;       // the same for the white of the sockets
 
             internal Options Copy() => (Options)MemberwiseClone();
@@ -163,6 +164,7 @@ namespace DocMe.EyeInstaller
             marker.recipe = ToRecipe(avatar, eyes, opt);
             marker.recipe.variant = sink.variant;
             marker.recipe.variantMatched = sink.shaped;
+            marker.recipe.variantStencil = sink.stencil;
             marker.recipe.socketWhite = sink.white;
             marker.appliedAt = System.DateTime.UtcNow.Ticks;
             var paths = new List<string>();
@@ -206,7 +208,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, copyMaterial = r.copyMaterial, variant = r.variant, variantMatched = r.variantMatched, pupil = EyeMaterial.PupilOf(r.variant, r.material),
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, copyMaterial = r.copyMaterial, variant = r.variant, variantMatched = r.variantMatched, variantStencil = r.variantStencil, pupil = EyeMaterial.PupilOf(r.variant, r.material),
             socketWhite = r.socketWhite, coverPaint = r.coverPaint,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
@@ -467,26 +469,31 @@ namespace DocMe.EyeInstaller
             public bool reacts;
             public Material variant, white;
             public Material made;              // the copy, when this install made it
-            public bool shaped;
+            public bool shaped, stencil;
 
             /// <summary>The material the new eyes wear. The creator's own one is never written, the avatar gets a copy.</summary>
             public Material Worn(GameObject avatar, List<EyeData> eyes, Options opt, IrisMatch iris)
             {
-                shaped = iris != null && EyeMaterial.Changes(opt.material, iris);
+                var old = iris != null ? iris.painted : opt.copyMaterial ? OldEye(avatar, eyes, opt) : null;
+                shaped = iris != null && EyeMaterial.TakesShape(opt.material);
+                stencil = EyeMaterial.TakesStencil(opt.material, old);
                 bool moved = opt.pupil != Vector2.zero && EyeMaterial.TakesPupil(opt.material);
                 var earlier = opt.variant != null && opt.variant != opt.material && AssetDatabase.Contains(opt.variant) ? opt.variant : null;
+                // A variant from before the copies does not say what was set on it.
                 bool unshape = earlier != null && !shaped && (opt.variantMatched || earlier.parent != null);
+                bool unmark = earlier != null && !stencil && (opt.variantStencil || earlier.parent != null);
 
-                var basis = earlier != null && !unshape ? earlier : opt.material;
-                int slot = shaped ? EyeMaterial.Slot(basis, iris) : basis.renderQueue;
-                int before = EyeMaterial.WaitsForMark(basis, shaped ? iris : null) ? slot : BeforeVeils(avatar, eyes, slot);
-                if (!shaped && !moved && !opt.copyMaterial && before == slot) return opt.material;
+                var place = stencil ? old : earlier != null && !unmark ? earlier : opt.material;
+                int slot = place.renderQueue, before = EyeMaterial.WaitsForMark(place) ? slot : BeforeVeils(avatar, eyes, slot);
+                if (!shaped && !stencil && !moved && !opt.copyMaterial && before == slot) return opt.material;
 
                 if (IsPreview) preview.variant = variant = new Material(earlier != null ? earlier : opt.material) { hideFlags = HideFlags.HideAndDontSave };
                 else if (earlier != null) { Undo.RecordObject(earlier, "Install DocMe Eyes"); variant = earlier; }
                 else variant = made = EyeVariant.Copy(opt.material, avatar, EyeBlink.Head(avatar) ?? iris?.renderer ?? eyes.Find(d => d.renderer != null)?.renderer);
                 if (shaped) EyeMaterial.Match(variant, iris);
                 else if (unshape) EyeMaterial.Unmatch(variant, opt.material);
+                if (stencil) EyeMaterial.TakeStencil(variant, old);
+                else if (unmark) EyeMaterial.DropStencil(variant, opt.material);
                 EyeMaterial.MovePupil(variant, opt.material, opt.pupil);
                 if (variant.renderQueue > before) variant.renderQueue = before;
                 if (!IsPreview) EditorUtility.SetDirty(variant);
@@ -642,6 +649,36 @@ namespace DocMe.EyeInstaller
                         slot = materials[s].renderQueue - 1;
             }
             return slot;
+        }
+
+        /// <summary>What draws the iris, or the biggest part of the eyes that are replaced when no iris is found. Null when
+        /// nothing on the avatar uses a stencil.</summary>
+        static Material OldEye(GameObject avatar, List<EyeData> eyes, Options opt)
+        {
+            if (!avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => r.sharedMaterials.Any(EyeMaterial.UsesStencil))) return null;
+            var irises = opt.matchIris ? null : IrisMatch.Find(avatar, eyes, opt.eyeRenderers, out _);
+            if (irises != null) return irises[0].iris.painted;
+
+            var drawn = new Dictionary<Material, float>();
+            var looked = eyes.ConvertAll(d => d.Copy());   // looking changes their size
+            foreach (var part in GatherSelections(avatar, looked, opt, new Dictionary<EyeData, float>(), new Dictionary<EyeData, int>()))
+            {
+                var own = new HashSet<int>(part.Value.SelectMany(p => p.verts));
+                var mesh = part.Key.sharedMesh;
+                var materials = part.Key.sharedMaterials;
+                var world = MeshBake.BakeWorldVertices(part.Key, out var baked);
+                Object.DestroyImmediate(baked);
+                for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
+                {
+                    if (materials[s] == null || mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    var t = mesh.GetTriangles(s);
+                    drawn.TryGetValue(materials[s], out float area);
+                    for (int i = 0; i + 2 < t.Length; i += 3)
+                        if (own.Contains(t[i])) area += Vector3.Cross(world[t[i + 1]] - world[t[i]], world[t[i + 2]] - world[t[i]]).magnitude;
+                    drawn[materials[s]] = area;
+                }
+            }
+            return drawn.OrderByDescending(d => d.Value).Select(d => d.Key).FirstOrDefault();
         }
 
         /// <summary>One mesh per eye, since each carries its own gaze bias. A custom mesh is copied, never edited.</summary>

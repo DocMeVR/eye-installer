@@ -1247,6 +1247,7 @@ namespace DocMe.EyeInstaller
             socketRing = socketRing,
             variant = OwnCopy(),
             variantMatched = OwnCopy() != null && Installed().recipe.variantMatched,
+            variantStencil = OwnCopy() != null && Installed().recipe.variantStencil,
             socketWhite = Installed() != null ? Installed().recipe.socketWhite : null,
             widthFactor = widthFactor,
             heightFactor = heightFactor,

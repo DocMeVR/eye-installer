@@ -29,6 +29,7 @@ namespace DocMe.EyeInstaller
         public bool copyMaterial;   // off for installs made before it existed
         public Material variant;    // the avatar's own copy of the material; up to 1.13.0 a variant of it
         public bool variantMatched; // the copy has the iris's shape
+        public bool variantStencil; // and the old eye's stencil settings
         public Material socketWhite;   // the same for the eyeball's material, without its outline
         public List<SkinnedMeshRenderer> eyeRenderers = new List<SkinnedMeshRenderer>();
         public List<DocMePick> picks = new List<DocMePick>();
