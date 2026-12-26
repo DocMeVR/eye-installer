@@ -382,6 +382,7 @@ namespace DocMe.EyeInstaller
             public readonly List<Mesh> meshes = new List<Mesh>();
             public bool matched;               // the eyes stand on the avatar's own irises
             public bool eyeballs;              // the irises are painted on eyeballs, so that takes sockets
+            public bool tooBig;                // the eyes touch, so they were measured on a wrong part
             internal readonly List<SocketPlan> sockets = new List<SocketPlan>();
             internal readonly List<GameObject> socketObjects = new List<GameObject>();
             internal Material variant;
@@ -529,6 +530,8 @@ namespace DocMe.EyeInstaller
                 float avg = sum / placeDepth.Count;
                 foreach (var d in new List<EyeData>(placeDepth.Keys)) placeDepth[d] = avg;
             }
+
+            if (sink.IsPreview) sink.preview.tooBig = IrisMatch.TooBig(avatar, eyes);
 
             // Remember the (unified) eye radius so Update Fit re-fits to the same size.
             if (eyes.Count > 0) sink.EyeRadius(eyes[0].radiusWorld);

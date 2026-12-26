@@ -879,6 +879,7 @@ namespace DocMe.EyeInstaller
             if (!matchIris) return;
             bool built = preview != null && !previewDirty && !preview.IsEmpty;
             if (HasEyeballs()) DrawSocketChoice(built);
+            else if (built && preview.tooBig) DocMeHelp.Line(L.Text("look.tooBig"), _warn, "look.tooBig");
             else if (built && !preview.matched) GUILayout.Label(L.Text("look.matchIris.none"), _hint);
             else if (EyeMaterial.TakesShape(material)) roundness = EditorGUILayout.Slider(GC("look.roundness"), roundness, 0f, 1f);
             else if (material != null) GUILayout.Label(L.Text("look.matchIris.round"), _hint);

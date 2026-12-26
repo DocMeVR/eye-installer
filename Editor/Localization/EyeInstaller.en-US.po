@@ -186,6 +186,9 @@ msgstr "The new eye takes the size, shape and angle of the avatar's own iris. Th
 msgid "look.matchIris.none"
 msgstr "This avatar has no iris the eye can copy, so the eye is round."
 
+msgid "look.tooBig"
+msgstr "The new eyes are so big that they touch, so the wrong part was taken for the eye. Click both irises on page 2."
+
 msgid "look.matchIris.eyeballs"
 msgstr "This avatar's irises are painted on its eyeballs. A new eye needs an eye socket behind the lids to fit."
 

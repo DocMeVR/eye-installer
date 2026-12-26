@@ -359,6 +359,24 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
+        public void EyesThatTouchAreReported()
+        {
+            a.Dispose(); a = new TestAvatar();
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Match());
+            Assert.IsFalse(preview.tooBig);
+            preview.Restore();
+
+            // Spare irises parked in the head above and below the eye, so their middle is the eye's own.
+            foreach (float side in new[] { -1f, 1f })
+                foreach (float up in new[] { -0.05f, 0.05f }) a.AddPart(new Vector3(side * 0.03f, 1.55f + up, 0.02f), 0.005f, 3, side < 0f ? 1 : 2);
+            preview = EyeInstallerCore.Preview(a.root, a.Detect(), Match());
+            Assert.IsFalse(preview.matched);
+            Assert.IsFalse(preview.eyeballs);
+            Assert.IsTrue(preview.tooBig);
+            preview.Restore();
+        }
+
+        [Test]
         public void PaintedEyeballsAreReported()
         {
             a.Dispose(); a = new TestAvatar();

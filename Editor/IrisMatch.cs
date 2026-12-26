@@ -31,9 +31,7 @@ namespace DocMe.EyeInstaller
             var root = avatar.transform;
             eyes = eyes.Where(d => d.bone != null).ToList();
             if (eyes.Count == 0) return null;
-            Vector3 At(EyeData d) => d.HasSeed ? d.centerWorld : d.bone.position;
-            float apart = eyes.Count == 2 ? Mathf.Abs(Vector3.Dot(At(eyes[0]) - At(eyes[1]), root.right))
-                                          : 2f * Mathf.Abs(Vector3.Dot(At(eyes[0]) - root.position, root.right));
+            float apart = Apart(avatar, eyes);
             if (apart < 1e-5f) return null;
 
             var meshes = new List<BakedPieces>();
@@ -61,6 +59,23 @@ namespace DocMe.EyeInstaller
 
             if (found.Count == 2 && !MakePair(avatar, found[0].eye, found[1].eye)) return null;
             return found.ConvertAll(f => f.eye);
+        }
+
+        static Vector3 At(EyeData d) => d.HasSeed ? d.centerWorld : d.bone.position;
+
+        static float Apart(GameObject avatar, List<EyeData> eyes)
+        {
+            var root = avatar.transform;
+            return eyes.Count == 2 ? Mathf.Abs(Vector3.Dot(At(eyes[0]) - At(eyes[1]), root.right))
+                                   : 2f * Mathf.Abs(Vector3.Dot(At(eyes[0]) - root.position, root.right));
+        }
+
+        /// <summary>New eyes so big that they touch each other. No iris is that big, so something else was measured.</summary>
+        internal static bool TooBig(GameObject avatar, List<EyeData> eyes)
+        {
+            eyes = eyes.Where(d => d.bone != null).ToList();
+            float apart = eyes.Count > 0 ? Apart(avatar, eyes) : 0f;
+            return apart > 1e-5f && eyes.Any(d => d.radiusWorld > apart * 0.5f);
         }
 
         /// <summary>A copy of an eye that stands on a measured iris.</summary>
