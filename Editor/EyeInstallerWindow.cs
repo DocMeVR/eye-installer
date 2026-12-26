@@ -23,7 +23,7 @@ namespace DocMe.EyeInstaller
         SkinnedMeshRenderer eyeRenderer; // null => auto (hide on every active body mesh)
         bool hideOriginal = true;
         bool inSocket = true;
-        bool deformWithFace = false;
+        bool deformWithFace = true;
         bool flattenEye = true;
         bool deleteOriginal = false;
         bool sinkIntoHead = true;
@@ -254,7 +254,7 @@ namespace DocMe.EyeInstaller
             EditorPrefs.SetString(PK + "avatar", avatar != null ? GlobalObjectId.GetGlobalObjectIdSlow(avatar).ToString() : "");
             EditorPrefs.SetBool(PK + "hideOriginal", hideOriginal);
             EditorPrefs.SetBool(PK + "inSocket", inSocket);
-            EditorPrefs.SetBool(PK + "deformWithFace", deformWithFace);
+            EditorPrefs.SetBool(PK + "reuseEye", deformWithFace);   // "deformWithFace" up to 1.13.0, when flat was the default
             EditorPrefs.SetBool(PK + "flattenEye", flattenEye);
             EditorPrefs.SetBool(PK + "deleteOriginal", deleteOriginal);
             EditorPrefs.SetBool(PK + "sinkIntoHead", sinkIntoHead);
@@ -289,7 +289,7 @@ namespace DocMe.EyeInstaller
             eyeMesh          = LoadAsset<Mesh>(PK + "eyeMesh");
             hideOriginal     = EditorPrefs.GetBool(PK + "hideOriginal", hideOriginal);
             inSocket         = EditorPrefs.GetBool(PK + "inSocket", inSocket);
-            deformWithFace   = EditorPrefs.GetBool(PK + "deformWithFace", deformWithFace);
+            deformWithFace   = EditorPrefs.GetBool(PK + "reuseEye", deformWithFace);
             flattenEye       = EditorPrefs.GetBool(PK + "flattenEye", flattenEye);
             deleteOriginal   = EditorPrefs.GetBool(PK + "deleteOriginal", deleteOriginal);
             sinkIntoHead     = EditorPrefs.GetBool(PK + "sinkIntoHead", sinkIntoHead);
@@ -768,12 +768,12 @@ namespace DocMe.EyeInstaller
 
                 EditorGUILayout.Space(6);
                 GUILayout.Label(L.Text("look.build"), EditorStyles.boldLabel);
-                DrawModeChoice(false,
-                    L.Text("look.mode.flat"),
-                    L.Text("look.mode.flat.about"));
                 DrawModeChoice(true,
                     L.Text("look.mode.reuse"),
                     L.Text("look.mode.reuse.about"));
+                DrawModeChoice(false,
+                    L.Text("look.mode.flat"),
+                    L.Text("look.mode.flat.about"));
 
                 EditorGUILayout.Space(6);
                 DrawMatchChoice();

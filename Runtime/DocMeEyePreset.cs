@@ -12,7 +12,7 @@ namespace DocMe.EyeInstaller
 
         public bool hideOriginal = true;
         public bool inSocket = true;
-        public bool deformWithFace = false;
+        public bool deformWithFace = true;
         public bool flattenEye = true;
         public bool reactToBlink = false;
         public bool matchIris = false;   // off for presets saved before it existed

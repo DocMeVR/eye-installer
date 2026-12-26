@@ -21,7 +21,7 @@ namespace DocMe.EyeInstaller.Tests
         static readonly string[] Floats = { E + "widthFactor", E + "heightFactor", E + "depthOffset", E + "verticalOffset", E + "horizontalOffset",
                                             E + "rollOffset", E + "rollRightOffset", E + "angleOut", E + "angleUp",
                                             E + "pupilIn", E + "pupilUp", E + "roundness" };
-        static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "deformWithFace", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
+        static readonly string[] Bools = { E + "hideOriginal", E + "inSocket", E + "reuseEye", E + "flattenEye", E + "deleteOriginal", E + "sinkIntoHead",
                                            E + "dropBackFaces", E + "reactToBlink", E + "matchIris", E + "matchChoice", E + "socket", E + "lockAspect", E + "preview", H + "delete", H + "sink" };
 
         readonly List<System.Action> restore = new List<System.Action>();
@@ -115,9 +115,12 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
-        public void AnInstallFromTheWindowGivesTheAvatarACopy()
+        public void ANewWindowReusesTheEyeAndGivesTheAvatarACopy()
         {
-            Assert.IsTrue(window.BuildOptions().copyMaterial);
+            var o = window.BuildOptions();
+            Assert.IsTrue(o.deformWithFace);
+            Assert.IsTrue(o.copyMaterial);
+            Assert.IsTrue(a.Keep(ScriptableObject.CreateInstance<DocMeEyePreset>()).deformWithFace);
         }
 
         [Test]

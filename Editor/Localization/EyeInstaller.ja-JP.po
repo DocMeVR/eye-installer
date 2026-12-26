@@ -232,17 +232,17 @@ msgstr "目の作り方"
 msgid "look.mode.flat"
 msgstr "まぶたの奥に平らな目"
 
-#. en: A new flat eye behind the eyelids, the old one hidden. Works on every avatar.
+#. en: A new flat eye behind the eyelids, the old one hidden. For avatars whose own eye is cut off at the edge or can't be found.
 msgid "look.mode.flat.about"
-msgstr "まぶたの奥に新しい平らな目を置き、元の目は隠します。どのアバターでも使えます。"
+msgstr "まぶたの奥に新しい平らな目を置き、元の目は隠します。元の目の端が切れている、または見つからないアバター向けです。"
 
 #. en: Reuse the avatar's own eye
 msgid "look.mode.reuse"
 msgstr "アバターの目をそのまま使う"
 
-#. en: The original eye surface gets the new shader, so it still moves with blinks and expressions. Best when the old eye is a flat sheet.
+#. en: The original eye surface gets the new shader, so it still moves with blinks and expressions.
 msgid "look.mode.reuse.about"
-msgstr "元の目の面に新しいシェーダーを当てます。まばたきや表情に合わせて動きます。元の目が平らな場合に向いています。"
+msgstr "元の目の面に新しいシェーダーを当てます。まばたきや表情に合わせて動きます。"
 
 #. en: Match the avatar's iris
 msgid "look.matchIris"

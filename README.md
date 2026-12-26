@@ -16,10 +16,10 @@ It works with the [DocMe eyes](https://docme.booth.pm) (sold separately) and wit
 
 1. The installer looks for the avatar's eye bones and the part of the mesh that hangs on each one.
 2. It saves a copy of the face mesh in `Assets/DocMe Generated` and puts that copy on the avatar.
-3. On the copy, a blendshape folds the old eyes into the head.
-4. A flat square goes behind each pair of eyelids, where the iris was. It sits on the eye bone, so it looks around with the avatar. The depth you see is painted by the eye shader.
+3. On the copy, each iris is laid flat and gets the eye material. It is still part of the face, so it moves with blinks and expressions. The depth you see is painted by the eye shader.
+4. Old highlights that lie on top of the iris are folded into the head.
 
-That is the default, **Flat eye in the socket**. The second way is under [Options](#options).
+That is the default, **Reuse the avatar's own eye**. The second way is under [Options](#options).
 
 All of this happens in Unity. You upload the mesh copy, the new eyes and their material, and the installer stays behind.
 
@@ -53,8 +53,8 @@ You find these on the Look page. Some only show up when your avatar or your eye 
 
 | Option | What it does |
 |---|---|
-| **Flat eye in the socket** | A new flat eye behind the eyelids, the old one hidden. Fits most avatars. |
-| **Reuse the avatar's own eye** | The old eye gets the new shader, so it still moves with blinks and expressions. Best when the old eye is a flat sheet. |
+| **Reuse the avatar's own eye** | The old eye gets the new shader, so it still moves with blinks and expressions. |
+| **Flat eye in the socket** | A new flat eye behind the eyelids, the old one hidden. For avatars whose own eye is cut off at the edge or can't be found. |
 | **Match the avatar's iris** | The new eye takes the size, shape and angle of the old iris. **Roundness** brings it back toward a circle. If the iris is painted in a hollow of the eyeball, the eyeball stays, only the paint is covered, and expressions still move the eye. |
 | **Build an eye socket (experimental)** | For irises painted on a round eyeball, where a flat eye can't sit. Each eyeball is swapped for a white socket behind the lids, and **Lid edge** sets where the white starts. Expressions that changed the old eyeball no longer show, so try yours before you upload. |
 | **Pupil toward nose**, **Pupil up** | Moves both pupils, if the eye shader can do that. |
