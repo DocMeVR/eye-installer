@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DocMe.HideIslands;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -953,6 +954,28 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsTrue(preview.eyeballs);
             Assert.IsFalse(preview.fitting || preview.matched, "its picture says nothing about the other part");
             preview.Restore();
+        }
+
+        [Test]
+        public void AClickOnAPaintedEyeballChangesNothing([Values] bool both, [Values("ball", "highlight", "still highlight")] string on)
+        {
+            Build(hollow: 0.12f);
+            Install(Match());
+            Vector3 left = Eye("L").position, right = Eye("R").position;
+            Assert.AreEqual(Result.Installed, EyeInstallerCore.Apply(a.root, () =>
+            {
+                var eyes = a.Detect();
+                foreach (var d in eyes)
+                    if (both || d.label == "L")
+                    {
+                        d.seeds = new List<IslandPick> { new IslandPick { renderer = a.body, vertex = on == "ball" ? balls[d.label] + 2 * Corners : on == "highlight" ? shine[d.label] : still[d.label] } };
+                        d.centerWorld += new Vector3(0f, 1.6f, -0.5f) * R;   // measured so far off that the ball does not count as near
+                    }
+                return eyes;
+            }, Match(), out _));
+            Assert.IsTrue(a.Marker.matched);
+            Assert.Less(Vector3.Distance(left, Eye("L").position), 1e-5f);
+            Assert.Less(Vector3.Distance(right, Eye("R").position), 1e-5f);
         }
 
         [Test]

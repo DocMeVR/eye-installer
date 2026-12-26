@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DocMe.HideIslands;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -252,6 +253,33 @@ namespace DocMe.EyeInstaller.Tests
             }
             var now = a.Posed(Enumerable.Range(left, 33).Concat(Enumerable.Range(right, 33)));
             Assert.IsTrue(now.All(p => p.z < Depth - 0.01f), "the old irises are folded into the head");
+        }
+
+        [Test]
+        public void AClickOnAnotherPartIsTakenAtItsWord()
+        {
+            var shine = new Dictionary<string, int>();
+            foreach (float side in new[] { -1f, 1f })
+            {
+                const int around = 24, rings = 10;
+                var v = new List<Vector3>();
+                var t = new List<int>();
+                for (int r = 0; r <= rings; r++)
+                    for (int i = 0; i < around; i++)
+                        v.Add(new Vector3(side * 0.03f, 1.55f, 0.05f) + Quaternion.Euler(0f, 0f, i * 360f / around) * Quaternion.Euler(0f, 1f + 89f * r / rings, 0f) * Vector3.forward * 0.02f);
+                for (int i = 0; i < rings * around; i++)
+                {
+                    int next = i % around == around - 1 ? i + 1 - around : i + 1;
+                    t.AddRange(new[] { i, i + around, next + around, i, next + around, next });
+                }
+                a.AddPart(v, t, side < 0f ? 1 : 2);
+                var at = new Vector3(side * 0.028f, 1.555f, Depth + 0.001f);
+                shine[side < 0f ? "L" : "R"] = a.AddPart(new List<Vector3> { at, at + Vector3.right * 0.002f, at + new Vector3(0.002f, 0.002f, 0f), at + Vector3.up * 0.002f }, new List<int> { 0, 1, 2, 0, 2, 3 }, side < 0f ? 1 : 2);
+            }
+            Install();
+            Assert.IsTrue(a.Marker.matched, "the ball behind the iris does not matter");
+            EyeInstallerCore.Apply(a.root, () => a.Detect().ConvertAll(d => { d.seeds = new List<IslandPick> { new IslandPick { renderer = a.body, vertex = shine[d.label] } }; return d; }), Match(), out _);
+            Assert.IsFalse(a.Marker.matched, "the creator said that this is the eye");
         }
 
         [TestCase(0.05f)]

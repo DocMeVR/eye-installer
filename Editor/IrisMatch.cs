@@ -44,12 +44,27 @@ namespace DocMe.EyeInstaller
                 if (only != null && only.Count > 0 ? only.Contains(smr) : Shown(smr, root))
                     if (BakedPieces.Read(smr, eyes, At, apart) is BakedPieces pieces) meshes.Add(pieces);
 
+            // A click on a painted eyeball, or on something in front of it, says nothing about where the iris is.
+            bool SaysNothing(EyeData d, IrisFit clicked)
+            {
+                var all = meshes.SelectMany(m => m.Near(d, d.bone.position, apart)).ToList();
+                var balls = all.FindAll(p => EyeIris.IsBall(p, apart));
+                return balls.Count > 0 && (clicked == null || balls.Exists(b => b.renderer == clicked.piece.renderer && b.vertices[0] == clicked.piece.vertices[0]))
+                    && EyeIris.Find(all, Vector3.zero, apart, null) == null;
+            }
+
             var found = new List<(EyeData eye, IrisFit fit)>();
             foreach (var d in eyes)
             {
                 Vector3 middle = At(d);
                 var near = meshes.SelectMany(m => m.Near(d, middle, apart)).ToList();
                 var fit = EyeIris.Find(near, Vector3.zero, apart, d.HasSeed ? Clicked(near, d) : null);
+                if (d.HasSeed && SaysNothing(d, fit))
+                {
+                    var plain = d.Copy();
+                    plain.seeds = new List<IslandPick>();
+                    return Find(avatar, eyes.ConvertAll(e => e == d ? plain : e), only, out eyeballs, socket, size, cover);
+                }
                 if (fit == null)
                 {
                     if (!near.Any(p => EyeIris.IsBall(p, apart))) return null;
