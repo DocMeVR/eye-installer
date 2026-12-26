@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/DocMeVR/eye-installer/compare/1.12.0...1.13.0) (2026-12-26)
+
+
+### Features
+
+* **look:** keep eyeballs that have a hollow for the iris ([64ac194](https://github.com/DocMeVR/eye-installer/commit/64ac1940d3f2c44521eebf34bbc6d265c7fef8ee))
+
 ## [1.12.0](https://github.com/DocMeVR/eye-installer/compare/1.11.0...1.12.0) (2026-12-26)
 
 
