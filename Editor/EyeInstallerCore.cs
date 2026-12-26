@@ -476,7 +476,11 @@ namespace DocMe.EyeInstaller
                 bool moved = opt.pupil != Vector2.zero && EyeMaterial.TakesPupil(opt.material);
                 var earlier = opt.variant != null && opt.variant != opt.material && AssetDatabase.Contains(opt.variant) ? opt.variant : null;
                 bool unshape = earlier != null && !shaped && (opt.variantMatched || earlier.parent != null);
-                if (!shaped && !moved && !opt.copyMaterial) return opt.material;
+
+                var basis = earlier != null && !unshape ? earlier : opt.material;
+                int slot = shaped ? EyeMaterial.Slot(basis, iris) : basis.renderQueue;
+                int before = EyeMaterial.WaitsForMark(basis, shaped ? iris : null) ? slot : BeforeVeils(avatar, eyes, slot);
+                if (!shaped && !moved && !opt.copyMaterial && before == slot) return opt.material;
 
                 if (IsPreview) preview.variant = variant = new Material(earlier != null ? earlier : opt.material) { hideFlags = HideFlags.HideAndDontSave };
                 else if (earlier != null) { Undo.RecordObject(earlier, "Install DocMe Eyes"); variant = earlier; }
@@ -484,6 +488,7 @@ namespace DocMe.EyeInstaller
                 if (shaped) EyeMaterial.Match(variant, iris);
                 else if (unshape) EyeMaterial.Unmatch(variant, opt.material);
                 EyeMaterial.MovePupil(variant, opt.material, opt.pupil);
+                if (variant.renderQueue > before) variant.renderQueue = before;
                 if (!IsPreview) EditorUtility.SetDirty(variant);
                 return variant;
             }
@@ -605,6 +610,38 @@ namespace DocMe.EyeInstaller
                 CreateEyeObject(d, placed, opt, sink, placeDepth[d]);
             }
             return opt;
+        }
+
+        /// <summary>The last drawing slot before everything that veils the eyes, as a soft shadow of the lids does. Drawn after
+        /// a veil, the eyes behind it are missing, and in one slot with it the distance of the camera decides which comes
+        /// first.</summary>
+        static int BeforeVeils(GameObject avatar, List<EyeData> eyes, int slot)
+        {
+            float least = 0.01f * EyeAvatarDetector.Scale(avatar);
+            bool OverAnEye(Vector3 p) => eyes.Exists(d =>
+            {
+                Vector3 v = p - d.centerWorld, ahead = d.forwardWorld.normalized;
+                float out_ = Vector3.Dot(v, ahead), r = Mathf.Max(d.radiusWorld, least);
+                return out_ > -r && (v - ahead * out_).sqrMagnitude < 9f * r * r;   // wide, for eyes seen from the side
+            });
+
+            foreach (var renderer in avatar.GetComponentsInChildren<Renderer>(true))
+            {
+                var materials = renderer.sharedMaterials;
+                if (!System.Array.Exists(materials, m => EyeMaterial.Veils(m) && m.renderQueue <= slot)) continue;
+                var skinned = renderer as SkinnedMeshRenderer;
+                var filter = skinned == null ? renderer.GetComponent<MeshFilter>() : null;
+                var mesh = skinned != null ? skinned.sharedMesh : filter != null ? filter.sharedMesh : null;
+                if (mesh == null || !mesh.isReadable) continue;
+
+                Vector3[] world;
+                if (skinned != null) { world = MeshBake.BakeWorldVertices(skinned, out var baked); Object.DestroyImmediate(baked); }
+                else world = System.Array.ConvertAll(mesh.vertices, renderer.transform.TransformPoint);
+                for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
+                    if (EyeMaterial.Veils(materials[s]) && materials[s].renderQueue <= slot && System.Array.Exists(mesh.GetIndices(s), i => OverAnEye(world[i])))
+                        slot = materials[s].renderQueue - 1;
+            }
+            return slot;
         }
 
         /// <summary>One mesh per eye, since each carries its own gaze bias. A custom mesh is copied, never edited.</summary>

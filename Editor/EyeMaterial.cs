@@ -68,6 +68,27 @@ namespace DocMe.EyeInstaller
         /// <summary>Whether <see cref="Match"/> has anything to set on it.</summary>
         internal static bool Changes(Material material, IrisMatch iris) => TakesShape(material) || ShowsThrough(material, iris);
 
+        /// <summary>The drawing slot <see cref="Match"/> gives a material.</summary>
+        internal static int Slot(Material material, IrisMatch iris) => ShowsThrough(material, iris) ? iris.painted.renderQueue : material.renderQueue;
+
+        /// <summary>Whether it is only drawn where another part of the avatar left a mark, so it has to come after that part.</summary>
+        internal static bool WaitsForMark(Material material, IrisMatch iris)
+        {
+            var from = iris != null && ShowsThrough(material, iris) ? iris.painted : material;
+            return Compares(from, Property(from, "_StencilComp") ?? Property(from, "_StencilCompareFunction"));
+        }
+
+        static bool Compares(Material material, string property)
+        {
+            var comp = (CompareFunction)(int)(property != null && material.HasFloat(property) ? material.GetFloat(property) : 0f);
+            return comp != CompareFunction.Always && comp != CompareFunction.Disabled;
+        }
+
+        /// <summary>Lets through what was drawn before it, but still fills the depth, so nothing drawn after it shows behind
+        /// it. The names are those of lilToon, Poiyomi, MToon and Standard.</summary>
+        internal static bool Veils(Material material) => material != null && material.renderQueue >= (int)RenderQueue.Geometry
+            && material.HasFloat("_DstBlend") && material.GetFloat("_DstBlend") != (float)BlendMode.Zero && material.HasFloat("_ZWrite") && material.GetFloat("_ZWrite") != 0f;
+
         static bool ShowsThrough(Material material, IrisMatch iris) =>
             iris.painted != null && UsesStencil(iris.painted) && Property(material, "_StencilRef") != null;
 
@@ -133,8 +154,7 @@ namespace DocMe.EyeInstaller
         static bool UsesStencil(Material own)
         {
             float Get(params string[] names) { foreach (var n in names) if (own.HasFloat(n)) return own.GetFloat(n); return 0f; }
-            var comp = (CompareFunction)(int)Get("_StencilComp", "_StencilCompareFunction");
-            return (comp != CompareFunction.Always && comp != CompareFunction.Disabled) || Get("_StencilPass", "_StencilPassOp") != 0f;
+            return Compares(own, own.HasFloat("_StencilComp") ? "_StencilComp" : "_StencilCompareFunction") || Get("_StencilPass", "_StencilPassOp") != 0f;
         }
 
         static void Set(Material material, string ending, float value)

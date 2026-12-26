@@ -8,7 +8,7 @@ using Result = DocMe.EyeInstaller.EyeInstallerCore.InstallResult;
 
 namespace DocMe.EyeInstaller.Tests
 {
-    /// <summary>The material an avatar wears: its place and what is kept of it.</summary>
+    /// <summary>The material an avatar wears: its place, what is kept of it, and when it is drawn.</summary>
     public class MaterialTests
     {
         TestAvatar a;
@@ -29,6 +29,86 @@ namespace DocMe.EyeInstaller.Tests
         Material Worn => a.Marker.recipe.variant;
         static string PathOf(Object o) => AssetDatabase.GetAssetPath(o);
         static List<string> Files() => Directory.GetFiles(TestAvatar.Folder, "*.mat", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')).OrderBy(p => p).ToList();
+
+        // ---- drawn before what veils the eyes
+
+        /// <summary>A sheet over both eyes, as the soft shadow of the lids is on some avatars.</summary>
+        Renderer Veil(int queue, float blend = 10f, float depth = 1f, float z = 0.08f, bool skinned = false, float x = 0f)
+        {
+            var mesh = a.Keep(new Mesh { name = "TestVeil" });
+            mesh.vertices = new[] { new Vector3(x - 0.05f, 1.5f, z), new Vector3(x + 0.05f, 1.5f, z), new Vector3(x - 0.05f, 1.6f, z), new Vector3(x + 0.05f, 1.6f, z), new Vector3(x - 0.03f, 1.55f, z), new Vector3(x + 0.03f, 1.55f, z) };
+            mesh.triangles = new[] { 0, 1, 4, 1, 5, 4, 4, 5, 2, 5, 3, 2 };
+            var material = a.Keep(new Material(a.VeilShader()) { renderQueue = queue });
+            material.SetFloat("_DstBlend", blend);
+            material.SetFloat("_ZWrite", depth);
+            var go = new GameObject("Veil");
+            go.transform.SetParent(a.root.transform, false);
+            Renderer r;
+            if (skinned) { var s = go.AddComponent<SkinnedMeshRenderer>(); s.sharedMesh = mesh; r = s; }
+            else { go.AddComponent<MeshFilter>().sharedMesh = mesh; r = go.AddComponent<MeshRenderer>(); }
+            r.sharedMaterial = material;
+            return r;
+        }
+
+        [Test]
+        public void EyesAreDrawnBeforeWhatVeilsThem([Values] bool deform, [Values] bool skinned, [Values(2450, 2300)] int queue)
+        {
+            Veil(queue, skinned: skinned);
+            Assert.AreEqual(Result.Installed, Apply(a.Options(deform)));
+            Assert.AreEqual(queue - 1, Worn.renderQueue);
+            var drawn = deform ? a.body.sharedMaterials.Last() : a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.AreEqual(Worn, drawn);
+            Assert.AreEqual(2450, a.eye.renderQueue, "the creator's material");
+        }
+
+        [Test]
+        public void ThePreviewIsDrawnThereToo()
+        {
+            Veil(2450);
+            var preview = EyeInstallerCore.Preview(a.root, a.Detect(), Copy());
+            Assert.AreEqual(2449, a.body.sharedMaterials.Last().renderQueue);
+            preview.Restore();
+        }
+
+        [Test]
+        public void OfSeveralVeilsTheFirstCounts()
+        {
+            Veil(2450); Veil(2100); Veil(2449);
+            Apply(a.Options());
+            Assert.AreEqual(2099, Worn.renderQueue);
+        }
+
+        [Test]
+        public void AVeilThatIsSwitchedOffStillCounts()
+        {
+            Veil(2450).gameObject.SetActive(false);
+            Apply(a.Options());
+            Assert.AreEqual(2449, Worn.renderQueue);
+        }
+
+        [Test]
+        public void AnEyeThatWaitsForAMarkOfTheHairKeepsItsPlace()
+        {
+            Veil(2450);
+            a.eye.SetFloat("_TE_StencilComp", (float)UnityEngine.Rendering.CompareFunction.Equal);
+            Apply(Copy());
+            Assert.AreEqual(2450, Worn.renderQueue);
+
+        }
+
+        [TestCase("after the eyes")]
+        [TestCase("solid")]
+        [TestCase("without depth")]
+        [TestCase("behind the eyes")]
+        [TestCase("beside the face")]
+        public void NothingElseMovesTheEyes(string what)
+        {
+            Veil(what == "after the eyes" ? 2460 : 2450, what == "solid" ? 0f : 10f, what == "without depth" ? 0f : 1f,
+                 what == "behind the eyes" ? -0.1f : 0.08f, x: what == "beside the face" ? 0.3f : 0f);
+            Apply(a.Options());
+            Assert.IsNull(Worn, "the creator's material will do");
+            Assert.AreEqual(a.eye, a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial);
+        }
 
         // ---- the avatar's copy
 
