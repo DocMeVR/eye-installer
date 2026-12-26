@@ -104,9 +104,17 @@ namespace DocMe.EyeInstaller
             }
             if (opening.Count == 0) return null;
             best.opening = opening.ToArray();
-            best.edge = opening.IndexOf(opening.Min());   // the skin folds round the lid's edge, so the opening is smallest there
+            best.edge = Edge(opening);
             best.ring = place.Select(p => rings.TryGetValue(p, out int k) && k < opening.Count ? k : -1).ToArray();
             return best;
+        }
+
+        /// <summary>The skin folds round the lid's edge, so the opening is smallest there. A thick lid has more than one ring
+        /// that small, and the white starts at the innermost.</summary>
+        internal static int Edge(List<float> opening)
+        {
+            float least = opening.Min();
+            return opening.FindIndex(o => o <= least * 1.1f);
         }
 
         static void Link(Dictionary<int, HashSet<int>> links, int a, int b)
@@ -274,30 +282,36 @@ namespace DocMe.EyeInstaller
                 }
 
             // An iris can be as light as the white inside its dark edge, so the white counts only where it reaches in from outside.
-            var around = new bool[N * N];
-            var next = new Queue<int>(outer.Where(k => isPlain[k]));
-            foreach (int k in next) around[k] = true;
-            while (next.Count > 0)
+            IrisPiece Inside(Func<int, bool> isWhite)
             {
-                int from = next.Dequeue();
-                foreach (int k in Beside(N, from)) if (isPlain[k] && !around[k]) { around[k] = true; next.Enqueue(k); }
+                var around = new bool[N * N];
+                var next = new Queue<int>(outer.Where(isWhite));
+                foreach (int k in next) around[k] = true;
+                while (next.Count > 0)
+                {
+                    int from = next.Dequeue();
+                    foreach (int k in Beside(N, from)) if (!around[k] && isWhite(k)) { around[k] = true; next.Enqueue(k); }
+                }
+
+                var iris = Largest(N, k => seen[k] && !around[k], group => group.Average(k => at[k].x) is float mx && group.Average(k => at[k].y) is float my
+                                                                             && mx * mx + my * my < 0.36f * radius * radius);
+                if (iris == null) return null;
+                var points = iris.Select(k => at[k]).ToArray();
+                EyeIris.Bounds(points, out var low, out var high);
+                float across = Math.Max(high.x - low.x, high.y - low.y);
+                if (across < 0.3f * radius || across > 1.7f * radius) return null;
+                return new IrisPiece { renderer = ball.renderer, material = ball.material, vertices = ball.vertices, points = points, triangles = new int[0], facing = new float[0] };
             }
 
-            var iris = Largest(N, k => seen[k] && !around[k], group => group.Average(k => at[k].x) is float mx && group.Average(k => at[k].y) is float my
-                                                                         && mx * mx + my * my < 0.36f * radius * radius);
-            if (iris == null) return null;
-            var points = iris.Select(k => at[k]).ToArray();
-            EyeIris.Bounds(points, out var low, out var high);
-            Vector3 size = high - low;
-            float across = Math.Max(size.x, size.y);
-            if (across < 0.3f * radius || across > 1.7f * radius) return null;
-
-            var piece = new IrisPiece { renderer = ball.renderer, material = ball.material, vertices = ball.vertices, points = points, triangles = new int[0], facing = new float[0] };
-            var fit = EyeIris.Measure(piece, apart);
-            if (fit != null) return fit;
+            var piece = Inside(k => isPlain[k]);
+            var fit = piece != null ? EyeIris.Measure(piece, apart) : null;
+            // The light lower part of an iris can pass for white in a shadow. The white without shadows leaves it whole.
+            if (fit == null && Inside(k => seen[k] && Distance(colour[k], plain) < Same) is IrisPiece whole) fit = EyeIris.Measure(whole, apart);
+            if (fit != null || piece == null) return fit;
             Vector3 middle = Vector3.zero;
-            foreach (var p in points) middle += p;
-            return new IrisFit { piece = piece, centre = middle / points.Length, normal = Vector3.forward, halfHeight = (float)Math.Sqrt(points.Length * cell * cell / Math.PI), width = 1f };
+            foreach (var p in piece.points) middle += p;
+            int count = piece.points.Length;
+            return new IrisFit { piece = piece, centre = middle / count, normal = Vector3.forward, halfHeight = (float)Math.Sqrt(count * cell * cell / Math.PI), width = 1f };
         }
 
         static float Bright(Color c) => Math.Max(c.r, Math.Max(c.g, c.b));
@@ -305,11 +319,14 @@ namespace DocMe.EyeInstaller
         /// <summary>The same colour, or the same colour in a painted shadow.</summary>
         static bool Plain(Color c, Color plain)
         {
-            float Apart(Color a, Color b) => (float)Math.Sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b));
-            if (Apart(c, plain) < 0.15f) return true;
+            if (Distance(c, plain) < Same) return true;
             float shade = Bright(c) / Math.Max(Bright(plain), 1e-3f);
-            return shade > 0.6f && shade < 1.2f && Apart(c, plain * shade) < 0.12f;
+            return shade > 0.6f && shade < 1.2f && Distance(c, plain * shade) < 0.12f;
         }
+
+        const float Same = 0.15f;   // colours closer than this count as one
+
+        static float Distance(Color a, Color b) => (float)Math.Sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b));
 
         static IEnumerable<int> Beside(int n, int k)
         {

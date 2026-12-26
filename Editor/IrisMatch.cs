@@ -173,20 +173,34 @@ namespace DocMe.EyeInstaller
                     var own = pair.Value;
                     if (!own.Any(i => IsNear(world[i] - middle, d, apart))) continue;
                     var points = own.Select(i => Axes(world[i] - middle, d)).ToArray();
-                    EyeIris.Bounds(points, out var low, out var high);
-                    if (Mathf.Max(high.x - low.x, high.y - low.y) > apart * 1.3f) continue;
 
                     var place = new Dictionary<int, int>();
                     for (int i = 0; i < own.Count; i++) place[own[i]] = i;
                     material.TryGetValue(pair.Key, out var paint);
                     var rotation = smr.transform.rotation;
-                    yield return new IrisPiece
+                    var piece = new IrisPiece
                     {
                         renderer = smr, vertices = own.ToArray(), points = points, material = paint, drawn = paint != null,
                         triangles = triangles[pair.Key].Select(i => place[i]).ToArray(),
                         facing = own.Select(i => i < normals.Length ? Vector3.Dot(rotation * normals[i], d.forwardWorld) : 0f).ToArray(),
                     };
+                    // Big eyeballs touch in the middle of the head and count as one piece, so each eye takes its own half.
+                    if (TooWide(piece)) piece = Only(piece, TurnsWith(d.bone));
+                    if (piece != null && !TooWide(piece)) yield return piece;
                 }
+
+                bool TooWide(IrisPiece piece)
+                {
+                    EyeIris.Bounds(piece.points, out var low, out var high);
+                    return Mathf.Max(high.x - low.x, high.y - low.y) > apart * 1.3f;
+                }
+            }
+
+            /// <summary>Tells the vertices that follow a bone, or one below it, more than any other.</summary>
+            public System.Func<int, bool> TurnsWith(Transform bone)
+            {
+                var rig = smr.bones;
+                return i => Strongest[i] >= 0 && Strongest[i] < rig.Length && rig[Strongest[i]] != null && rig[Strongest[i]].IsChildOf(bone);
             }
 
             static Vector3 Axes(Vector3 v, EyeData d) => new Vector3(Vector3.Dot(v, d.outwardWorld), Vector3.Dot(v, d.upWorld), Vector3.Dot(v, d.forwardWorld));

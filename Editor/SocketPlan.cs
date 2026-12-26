@@ -51,7 +51,8 @@ namespace DocMe.EyeInstaller
                 foreach (var mesh in meshes)
                 {
                     if (mesh.Renderer.sharedMesh.bindposes.Length == 0) continue;
-                    var near = mesh.Skin(d, ball.radius * 2f, ball.Turns(mesh), out var own);
+                    var turning = balls.ConvertAll(b => b.Turns(mesh));   // a big ball reaches as far as the other eye
+                    var near = mesh.Skin(d, ball.radius * 2f, i => turning.Exists(t => t(i)), out var own);
                     var found = near != null ? EyeSocket.Lids(near, ball.radius) : null;
                     if (found == null || (lids != null && found.size <= lids.size)) continue;
                     skin = near; lids = found; of = mesh; vertices = own;
@@ -130,10 +131,9 @@ namespace DocMe.EyeInstaller
             /// <summary>Tells the vertices that turn with the eye.</summary>
             public Func<int, bool> Turns(IrisMatch.BakedPieces of)
             {
-                if (bone == null) { var own = new HashSet<int>(of == mesh ? piece.vertices : new int[0]); return own.Contains; }
-                var rig = of.Renderer.bones;
-                var strongest = of.Strongest;
-                return i => strongest[i] >= 0 && strongest[i] < rig.Length && rig[strongest[i]] != null && rig[strongest[i]].IsChildOf(bone);
+                if (bone != null) return of.TurnsWith(bone);
+                var own = new HashSet<int>(of == mesh ? piece.vertices : new int[0]);
+                return own.Contains;
             }
         }
 

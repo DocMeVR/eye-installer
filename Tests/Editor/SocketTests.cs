@@ -28,7 +28,7 @@ namespace DocMe.EyeInstaller.Tests
         static float Side(string label) => label == "L" ? -1f : 1f;
         Vector3 Bone(string label) => a.root.transform.TransformPoint(new Vector3(Side(label) * 0.03f, 1.55f, 0.05f));
 
-        void Build(bool open = true, bool ownMesh = false)
+        void Build(bool open = true, bool ownMesh = false, bool joined = false)
         {
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var w = new List<int>();
             var skinTris = new List<int>(); var ballTris = new List<int>();
@@ -86,6 +86,8 @@ namespace DocMe.EyeInstaller.Tests
                 spare[label] = Sheet(0.3f, 0.3f, eye);
                 still[label] = Sheet(1.005f, 0.06f, 0);
             }
+            int Inner(string label) => balls[label] + BallRings * Corners + Corners / 2;
+            if (joined) ballTris.AddRange(new[] { Inner("L"), Inner("R"), Inner("R") + 1 });
 
             var mesh = a.source;
             void Fill(Mesh m, params List<int>[] parts)
@@ -126,7 +128,7 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         /// <summary>White with a dark edged iris that is as light as the white inside, on the outer side of the middle.</summary>
-        Texture2D Picture()
+        Texture2D Picture(bool lightBelow = false)
         {
             const int N = 256;
             var t = a.Keep(new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "TestBall" });
@@ -136,6 +138,7 @@ namespace DocMe.EyeInstaller.Tests
                 {
                     var p = new Vector2((x + 0.5f) / N * 2f - 1f - IrisOut, (y + 0.5f) / N * 2f - 1f - IrisUp);
                     float r = p.magnitude / IrisHalf;
+                    if (lightBelow && r <= 1f && p.y < -0.3f * IrisHalf) { c[y * N + x] = new Color32(180, 172, 176, 255); continue; }   // nearly the white in a shadow
                     c[y * N + x] = r > 1f ? new Color32(240, 232, 232, 255) : r > 0.85f ? new Color32(20, 30, 60, 255) : r > 0.4f ? new Color32(235, 230, 235, 255) : new Color32(0, 0, 0, 255);
                 }
             t.SetPixels32(c);
@@ -179,6 +182,11 @@ namespace DocMe.EyeInstaller.Tests
             Assert.AreEqual(a.source, a.body.sharedMesh);
             Assert.IsNull(a.root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("DocMe_")));
         }
+
+        // The openings of two real avatars, in mm2.
+        [TestCase(new[] { 894f, 783f, 282f, 355f, 504f }, 2)]
+        [TestCase(new[] { 990f, 1319f, 451f, 432f, 568f }, 2, Description = "a thick lid")]
+        public void TheWhiteStartsAtTheInnermostNarrowRing(float[] opening, int edge) => Assert.AreEqual(edge, EyeSocket.Edge(opening.ToList()));
 
         [TestCase(1f)]
         [TestCase(0.05f)]
@@ -331,6 +339,38 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsFalse(preview.matched);
             CollectionAssert.IsEmpty(preview.sockets);
             preview.Restore();
+        }
+
+        [Test]
+        public void AnIrisThatIsLightBelowIsMeasuredWhole()
+        {
+            Assert.AreEqual(Result.Installed, Install());
+            Vector3 at = Eye("L").position;
+            float radius = a.Marker.eyeRadius;
+            EyeInstallerCore.Revert(a.root);
+            ball.mainTexture = Picture(lightBelow: true);
+            Assert.AreEqual(Result.Installed, Install());
+            Assert.AreEqual(radius, a.Marker.eyeRadius, radius * 0.03f);
+            Assert.Less(Vector3.Distance(at, Eye("L").position), radius * 0.05f);
+        }
+
+        [Test]
+        public void EyeballsThatAreJoinedGetASocketEach()
+        {
+            Build(joined: true);
+            var plans = EyeInstallerCore.Preview(a.root, a.Detect(), Socket());
+            Assert.IsTrue(plans.matched);
+            CollectionAssert.AreEqual(new[] { LidEdge, LidEdge }, plans.sockets.Select(s => s.ring));
+            plans.Restore();
+
+            Assert.AreEqual(Result.Installed, Install());
+            var posed = a.Posed(Span(0, Old));
+            foreach (var label in new[] { "L", "R" })
+            {
+                var ballNow = Span(balls[label], BallSize).Select(i => posed[i]).ToList();
+                Assert.Less(ballNow.Max(p => Vector3.Distance(p, ballNow[0])), 1e-4f, label + ": the ball is folded away");
+                Assert.AreEqual(Bone(label).x, Eye(label).position.x, R * 0.3f, label);
+            }
         }
 
         [Test]
