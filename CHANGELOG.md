@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/DocMeVR/eye-installer/compare/1.14.0...1.14.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **install:** keep what was set by hand on an avatar's older material ([9984b16](https://github.com/DocMeVR/eye-installer/commit/9984b16e183327fede67a40f4ea117b500541d27))
+
 ## [1.14.0](https://github.com/DocMeVR/eye-installer/compare/1.13.0...1.14.0) (2026-12-27)
 
 
