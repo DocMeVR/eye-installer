@@ -329,17 +329,49 @@ namespace DocMe.EyeInstaller.Tests
             Assert.AreEqual(a.eye, a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial);
             Assert.IsFalse(EyeInstallerCore.FromRecipe(new DocMeEyeRecipe()).copyMaterial);
 
-            var variant = new Material(a.eye) { parent = a.eye };
-            AssetDatabase.CreateAsset(variant, TestAvatar.Folder + "/Old.mat");
+            var variant = FromBefore(copy: false);
             variant.SetFloat("_TE_EyeWidth", 0.8f);
             variant.SetColor("_Color", Color.green);
-            var old = Copy();
-            old.variant = variant;
+            var old = Again();
+            old.copyMaterial = true;
             Apply(old);
             Assert.AreEqual(variant, Worn);
             Assert.AreEqual(a.eye, variant.parent, "still follows the creator's material");
             Assert.AreEqual(a.eye.GetFloat("_TE_EyeWidth"), variant.GetFloat("_TE_EyeWidth"));
             Assert.AreEqual(Color.green, variant.GetColor("_Color"));
+        }
+
+        /// <summary>An avatar as 1.13.0 left it: a variant in place of a copy, and no note of what was set on it.</summary>
+        Material FromBefore(bool copy)
+        {
+            Apply(copy ? Copy() : a.Options());
+            var variant = new Material(a.eye) { parent = a.eye };
+            AssetDatabase.CreateAsset(variant, TestAvatar.Folder + "/Old.mat");
+            var r = a.Marker.recipe;
+            (r.version, r.copyMaterial, r.variant, r.variantMatched, r.variantStencil) = (1, false, variant, false, false);
+            return variant;
+        }
+
+        [Test]
+        public void WhatIsSetByHandOnAVariantFromBeforeStays([Values] bool copy)
+        {
+            var variant = FromBefore(copy);
+            variant.SetFloat("_TE_StencilRef", 7f);
+            variant.SetFloat("_TE_EyeWidth", 0.8f);
+            EyeInstallerCore.Options Next() { var o = Again(); o.copyMaterial = copy; o.pupil = new Vector2(0.05f, 0f); return o; }
+            Apply(Next());
+            Assert.AreEqual(variant, Worn);
+            Assert.AreEqual((a.eye.GetFloat("_TE_StencilRef"), a.eye.GetFloat("_TE_EyeWidth")), (variant.GetFloat("_TE_StencilRef"), variant.GetFloat("_TE_EyeWidth")), "may be from the old install");
+
+            for (int i = 0; i < 2; i++)
+            {
+                variant.SetFloat("_TE_StencilRef", 3f);
+                variant.SetFloat("_TE_EyeWidth", 0.7f);
+                variant.renderQueue = 2470;
+                Apply(Next());
+                Assert.AreEqual((3f, 0.7f, 2470), (variant.GetFloat("_TE_StencilRef"), variant.GetFloat("_TE_EyeWidth"), variant.renderQueue), "set by hand");
+                Assert.AreEqual(a.eye, variant.parent);
+            }
         }
 
         [Test]

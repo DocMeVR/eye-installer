@@ -149,6 +149,27 @@ namespace DocMe.EyeInstaller.Tests
         }
 
         [Test]
+        public void OnlyWhatAnInstallDidNotNoteCountsAsSetByIt()
+        {
+            var opt = a.Options(deform: true); opt.copyMaterial = true;
+            EyeInstallerCore.Install(a.root, a.Detect(), opt);
+            window.ChangeAvatar(a.root);
+            (bool, bool) Set() => (window.BuildOptions().variantMatched, window.BuildOptions().variantStencil);
+            var r = a.Marker.recipe;
+            Assert.AreEqual((false, false), Set());
+            r.variantStencil = true;
+            Assert.AreEqual((false, true), Set());
+
+            r.variantStencil = false;
+            r.variant.parent = a.eye;
+            Assert.AreEqual((false, false), Set(), "installed again by a later version");
+            r.version = 1;
+            Assert.AreEqual((false, false), Set(), "by 1.14.0");
+            r.copyMaterial = false;
+            Assert.AreEqual((true, true), Set(), "from 1.13.0");
+        }
+
+        [Test]
         public void AReopenedWindowStillKnowsTheEyeMesh()
         {
             var opt = a.Options(); opt.eyeRenderers = new List<SkinnedMeshRenderer> { a.body };

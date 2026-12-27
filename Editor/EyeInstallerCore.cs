@@ -198,6 +198,15 @@ namespace DocMe.EyeInstaller
             return r;
         }
 
+        /// <summary>Whether an earlier install gave the avatar's own material the shape of the iris.</summary>
+        internal static bool WasShaped(DocMeEyeRecipe r) => r.variantMatched || Unnoted(r);
+
+        /// <summary>And the old eye's stencil settings.</summary>
+        internal static bool WasMarked(DocMeEyeRecipe r) => r.variantStencil || Unnoted(r);
+
+        // Up to 1.13.0 the avatar got a variant, and what was set on it was not noted. 1.14.0 noted it on installs with a copy.
+        static bool Unnoted(DocMeEyeRecipe r) => r.version < 2 && !r.copyMaterial && r.variant != null && r.variant.parent != null;
+
         public static Options FromRecipe(DocMeEyeRecipe r) => new Options
         {
             material = r.material != null ? r.material : r.variant, eyeMesh = r.eyeMesh, hideOriginal = r.hideOriginal, deformWithFace = r.deformWithFace,
@@ -208,7 +217,7 @@ namespace DocMe.EyeInstaller
             footprintScale = r.footprintScale, depthOffset = r.depthOffset, verticalOffset = r.verticalOffset,
             horizontalOffset = r.horizontalOffset, rollOffset = r.rollOffset, evenEyeShapes = r.evenEyeShapes,
             rollRightOffset = r.rollRightOffset, rollMode = r.rollMode, angleOut = r.angleOut, angleUp = r.angleUp,
-            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, copyMaterial = r.copyMaterial, variant = r.variant, variantMatched = r.variantMatched, variantStencil = r.variantStencil, pupil = EyeMaterial.PupilOf(r.variant, r.material),
+            reactToBlink = r.reactToBlink, matchIris = r.matchIris, roundness = r.roundness, socket = r.socket, socketRing = r.socketRing, copyMaterial = r.copyMaterial, variant = r.variant, variantMatched = WasShaped(r), variantStencil = WasMarked(r), pupil = EyeMaterial.PupilOf(r.variant, r.material),
             socketWhite = r.socketWhite, coverPaint = r.coverPaint,
             eyeRenderers = r.eyeRenderers != null && r.eyeRenderers.Count > 0 ? new List<SkinnedMeshRenderer>(r.eyeRenderers) : null,
         };
@@ -479,9 +488,8 @@ namespace DocMe.EyeInstaller
                 stencil = EyeMaterial.TakesStencil(opt.material, old);
                 bool moved = opt.pupil != Vector2.zero && EyeMaterial.TakesPupil(opt.material);
                 var earlier = opt.variant != null && opt.variant != opt.material && AssetDatabase.Contains(opt.variant) ? opt.variant : null;
-                // A variant from before the copies does not say what was set on it.
-                bool unshape = earlier != null && !shaped && (opt.variantMatched || earlier.parent != null);
-                bool unmark = earlier != null && !stencil && (opt.variantStencil || earlier.parent != null);
+                bool unshape = earlier != null && !shaped && opt.variantMatched;
+                bool unmark = earlier != null && !stencil && opt.variantStencil;
 
                 var place = stencil ? old : earlier != null && !unmark ? earlier : opt.material;
                 int slot = place.renderQueue, before = EyeMaterial.WaitsForMark(place) ? slot : BeforeVeils(avatar, eyes, slot);

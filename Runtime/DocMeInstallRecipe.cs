@@ -8,8 +8,8 @@ namespace DocMe.EyeInstaller
     [System.Serializable]
     public class DocMeEyeRecipe
     {
-        public const int Current = 1;
-        public int version;   // 0 = installed by 1.7.0 or older
+        public const int Current = 2;
+        public int version;   // 0 = installed by 1.7.0 or older, 1 = by 1.14.0 or older
 
         public Material material;
         public Mesh eyeMesh;
