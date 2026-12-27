@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.14.0](https://github.com/DocMeVR/eye-installer/compare/1.13.0...1.14.0) (2026-12-27)
+
+
+### Features
+
+* **icon:** show an eye on the component ([84efcb4](https://github.com/DocMeVR/eye-installer/commit/84efcb47e108097d5dc84dd14a51408aa4ab88fa))
+* **install:** give every avatar its own copy of the eye material ([d10f92e](https://github.com/DocMeVR/eye-installer/commit/d10f92e9a77514570f7d73a3d7eeaa73d09b815f))
+* **install:** take over the old eye's stencil settings without the match ([c830678](https://github.com/DocMeVR/eye-installer/commit/c830678d0f667d7008152f43ab5c41bd76f2f692))
+* **look:** reuse the avatar's own eye by default ([d350940](https://github.com/DocMeVR/eye-installer/commit/d3509400ca272890255d5df51528210029df4378))
+
+
+### Bug Fixes
+
+* **install:** draw the eyes before see-through parts in front of them ([6972a81](https://github.com/DocMeVR/eye-installer/commit/6972a818c3b0ff274338833f9099bbcc6cd3f606))
+* **look:** say that the eye socket is optional ([2950b0b](https://github.com/DocMeVR/eye-installer/commit/2950b0b9b1d7512a9e856f629473de446aa16b5f))
+* **match:** ignore a click that says nothing about a painted iris ([e2c32da](https://github.com/DocMeVR/eye-installer/commit/e2c32da0f8fa40c8af4b8f81b803f77dbb4a1abd))
+
 ## [1.13.0](https://github.com/DocMeVR/eye-installer/compare/1.12.0...1.13.0) (2026-12-26)
 
 
