@@ -283,13 +283,12 @@ namespace DocMe.EyeInstaller
         }
 
         /// <summary>
-        /// Changes one shape frame so it moves each eye as one rigid sheet: a translation plus a
-        /// horizontal and a vertical scale about the eye centre, fitted to what the shape did to the
-        /// original verts. A shape that only pinched a corner would otherwise warp the flat iris,
-        /// and the parallax reads that warp as the eye bending.
-        ///   mode 1  scale = least-squares fit over the moved verts (a partial pinch is averaged down)
-        ///   mode 2  scale = ratio of the widest extent (a partial pinch counts in full)
-        ///   mode 3  no scale at all: the shape only moves the eye; the drawn eye never changes size
+        /// Makes one shape frame move each eye as one flat sheet: a shift plus a horizontal and a vertical scale, fitted to
+        /// what the shape did to the original vertices. A shape that pinches one corner would warp the iris, and the
+        /// parallax would show the eye bending. The scale by mode:
+        ///   1  the average over the moved vertices, so a partial pinch counts a little
+        ///   2  the widest extent, so a partial pinch counts in full
+        ///   3  none, the drawn eye keeps its size
         /// </summary>
         static void EvenOut(EyeGroup g, Vector3[] dv, Vector3[] dn, Vector3[] dt, int mode)
         {

@@ -81,4 +81,4 @@ Many warnings in the window have a **How to fix** button that opens the right sp
 
 ## License
 
-MIT, for the installer only. The DocMe eyes are not included and may not be resold.
+MIT, for the installer only. You may use it, change it and build on it, also in something you sell. Keep the copyright notice with it, that is the credit to DocMe (https://github.com/DocMeVR). The DocMe eyes are not included and may not be resold.
