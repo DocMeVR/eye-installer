@@ -60,8 +60,6 @@ namespace DocMe.EyeInstaller
             return far.Count == 0 ? 0f : far[(int)(far.Count * 0.9f)];
         }
 
-        // ---- the lids
-
         /// <summary>The rings of skin round the eye, or null when the skin has no open edge there.</summary>
         public static SocketLids Lids(SocketSkin skin, float radius)
         {
@@ -213,8 +211,6 @@ namespace DocMe.EyeInstaller
         public static List<Vector3> InOrder(SocketLids lids, int ring, Vector3[] points) =>
             Around(Enumerable.Range(0, points.Length).Where(i => lids.ring[i] == ring && lids.place[i] == i).Select(i => points[i]));
 
-        // ---- the painted iris
-
         /// <summary>What the ball's picture shows: the iris, null when none stands out, and a spot of the plain white round it.</summary>
         public static IrisFit Painted(IrisPiece ball, Vector2[] uv, Func<Vector2, Color> picture, float radius, float apart, out Vector2 white)
         {
@@ -362,8 +358,6 @@ namespace DocMe.EyeInstaller
             iris.normal = iris.centre / iris.centre.magnitude;
             iris.centre = iris.normal * (float)Math.Sqrt(room * room - iris.halfHeight * iris.halfHeight * size * size);
         }
-
-        // ---- the socket
 
         /// <param name="edge">the ring that is the edge of the lids; the skin inside it gets the lining</param>
         /// <param name="mirrored">the axes are left for right, as for one of two eyes</param>

@@ -229,8 +229,6 @@ namespace DocMe.EyeInstaller
             return false;
         }
 
-        // ---- the oval
-
         /// <summary>1 on the outline the eye shaders draw. oval: middle x, middle y, half height, width, taper, tilt.</summary>
         static double Radius(double[] oval, Vector2 p)
         {
@@ -333,8 +331,6 @@ namespace DocMe.EyeInstaller
             for (int i = 0; i < n; i++) x[i] = Math.Abs(m[i, i]) < 1e-300 ? 0.0 : m[i, n] / m[i, i];
             return x;
         }
-
-        // ---- the edge
 
         internal static void Frame(Vector3 normal, out Vector3 right, out Vector3 up)
         {

@@ -541,8 +541,6 @@ namespace DocMe.EyeInstaller.Tests
             CollectionAssert.AreEqual(new[] { skin, ball }, a.body.sharedMaterials);
         }
 
-        // ---- eyeballs with a hollow for the iris, which stay
-
         EyeInstallerCore.Options Match() { var o = a.Options(); o.matchIris = true; return o; }
         SkinnedMeshRenderer Balls => a.root.transform.Find("Eyeballs").GetComponent<SkinnedMeshRenderer>();
 

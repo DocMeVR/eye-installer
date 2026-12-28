@@ -31,8 +31,6 @@ namespace DocMe.EyeInstaller.Tests
         static string PathOf(Object o) => AssetDatabase.GetAssetPath(o);
         static List<string> Files() => Directory.GetFiles(TestAvatar.Folder, "*.mat", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')).OrderBy(p => p).ToList();
 
-        // ---- drawn before what veils the eyes
-
         /// <summary>A sheet over both eyes, as the soft shadow of the lids is on some avatars.</summary>
         Renderer Veil(int queue, float blend = 10f, float depth = 1f, float z = 0.08f, bool skinned = false, float x = 0f)
         {
@@ -120,8 +118,6 @@ namespace DocMe.EyeInstaller.Tests
             Assert.IsNull(Worn, "the creator's material will do");
             Assert.AreEqual(a.eye, a.Marker.createdEyes[0].go.GetComponent<MeshRenderer>().sharedMaterial);
         }
-
-        // ---- the stencil settings of the old eye
 
         Material Marked(float mark, Shader shader = null)
         {
@@ -238,8 +234,6 @@ namespace DocMe.EyeInstaller.Tests
             Apply(Copy());
             Assert.AreEqual(2450, Worn.renderQueue, "an eye without such settings");
         }
-
-        // ---- the avatar's copy
 
         [Test]
         public void TheCopyLiesNextToTheHeadsFirstMaterial()

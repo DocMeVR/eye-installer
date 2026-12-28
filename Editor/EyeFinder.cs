@@ -143,8 +143,14 @@ namespace DocMe.EyeInstaller
                         if (known.shader == null) binary.Enqueue(path);
                         else if (ids.Contains(known.shader)) eyes.Enqueue(path);
                     }
-                    catch (IOException) { }                     // deleted or locked meanwhile
-                    catch (UnauthorizedAccessException) { }
+                    catch (IOException)
+                    {
+                        // Deleted or locked meanwhile, so it is not searched.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not searched either.
+                    }
                 }
             }
 
